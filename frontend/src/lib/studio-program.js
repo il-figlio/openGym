@@ -1,5 +1,5 @@
 import { allExercises } from './exercises.js'
-import { readStudioProgram, studioExerciseId } from './studio.js'
+import { readStudioProgram, studioExerciseId, studioRoutineId } from './studio.js'
 
 const simplify = name => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 const secondsAfter = set => Number(set.rest?.match(/^(\d+) sec$/)?.[1]) || 0
@@ -17,7 +17,7 @@ export function buildStudioProgram(program) {
     return { id: studioExerciseId(name), n: name, bp, eq, tg, sm, primaries, secondaries, cat, custom: true }
   })
   const routines = program.map(workout => ({
-    id: 'studio-routine:' + encodeURIComponent(workout.name), name: workout.name, emoji: 'dumbbell',
+    id: studioRoutineId(workout.name), name: workout.name, emoji: 'dumbbell',
     ex: studioSets(workout.sets),
   }))
   return { routines, customEx }

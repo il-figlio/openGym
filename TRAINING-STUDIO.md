@@ -18,6 +18,12 @@ Choose a gear slot in the Locker to equip an owned piece or preview a locked one
 
 **Restore character backup** accepts original Training Studio backups. **Import workout history** copies the logged sets from those backups without adding duplicate workouts. The legacy app still holds its active session and calendar.
 
+## Optional training cycles
+
+Open **Plan → Training cycles** and choose a start date. **Build** has four weeks of split lifting, **Beast** progresses through twelve weeks of Build, Bulk, and full-body work, and **Lean** has eight weeks of lifting and easy walking. These are original calendar arrangements using the editable routines in this fork. The date-specific schedule appears on Home and in the existing workout calendar. The cycle screen counts logged sessions and lets you move an upcoming session to an available rest day. Ending a cycle restores earlier calendar entries and keeps workout history and later calendar edits.
+
+To bring your own calendar, use **Download JSON template** and import the edited file. A `bodybeast.calendar` version 1 file has a `name` and `weeks`. Each week contains seven entries starting from your chosen date. Use an existing routine's name or ID for a workout and `null` for a rest day. The app reads the file on your device. [Official BODi program](https://www.bodi.com/products/body-beast)
+
 ## Build and preview
 
 With Node 22.13 or later, run from `frontend` in a checkout of the `bodybeast` branch:

@@ -16,6 +16,7 @@ export function readStudioProgram() {
   return programRequest
 }
 export const studioExerciseId = name => 'studio:' + encodeURIComponent(name)
+export const studioRoutineId = name => 'studio-routine:' + encodeURIComponent(name)
 export function studioMotionName(ex) {
   if (!STUDIO || typeof ex?.id !== 'string' || !ex.id.startsWith('studio:')) return ''
   try { return decodeURIComponent(ex.id.slice('studio:'.length)) } catch { return '' }
