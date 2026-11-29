@@ -49,6 +49,7 @@
 // the reminder builder asks each coming date as if it were today (lib/mobile.js).
 
 import { isoOf, todayISO, weekKey, weekStartOf } from './format.js'
+import { cycleWeekDates, ownsStudioCycleDay, studioCycleRoutineFor } from './studio-cycle-pins.js'
 
 const routineIdsOf = w => (Array.isArray(w.routineIds) ? w.routineIds : (w.routineId ? [w.routineId] : []))
 // Does this workout's name name this routine? A combined session joins its routines' names with
@@ -123,7 +124,7 @@ export function queueNext(S, iso, today) {
 
 /** Active pins, `[{ iso, id }]`: dayPlan entries naming a session still to do, dated today or later. */
 const activePins = (S, remaining, today) => Object.entries(S.dayPlan || {})
-  .filter(([iso, id]) => iso >= today && remaining.includes(id))
+  .filter(([iso, id]) => iso >= today && remaining.includes(id) && !ownsStudioCycleDay(S, iso))
   .map(([iso, id]) => ({ iso, id }))
 
 /** The queue's session for the date `on`: the one pinned there, else the first undone one not pinned to another day. */
@@ -149,7 +150,8 @@ export function queueLiveOn(S, iso, today) {
  * a session still to do (its day's session, skipped elsewhere); 'done' — a fulfilled pin, to be
  * read as no override; null — not a queue session (or no queue), the plain override rules apply.
  */
-export function pinState(S, id, today = todayISO()) {
+export function pinState(S, id, today = todayISO(), iso = today) {
+  if (ownsStudioCycleDay(S, iso)) return null
   const q = queueOf(S)
   if (!q || !id || !q.ids.includes(id)) return null
   return isDone(S, q, id, today) ? 'done' : 'open'
@@ -205,6 +207,21 @@ export function weekTally(S, today) {
   const ws = weekStartOf(S)
   const week = weekKey(today, ws)
   const thisWeek = S.workouts.filter(w => weekKey(w.d, ws) === week)
+  const cycleDates = cycleWeekDates(S, week)
+  if (cycleDates.length) {
+    const exists = id => S.routines.some(r => r.id === id)
+    const planned = cycleDates.filter(date => {
+      const cycle = studioCycleRoutineFor(S, date)
+      if (cycle === 'rest' || (cycle && exists(cycle))) return cycle !== 'rest'
+      const pin = S.dayPlan?.[date]
+      if (pin === 'rest') return false
+      if (pinState(S, pin, today, date) !== 'done' && exists(pin)) return true
+      const weekday = new Date(date + 'T12:00:00').getDay()
+      const own = [].concat(S.week?.[weekday] || []).some(id => exists(id) && (!queueLiveOn(S, date, today) || !S.queue.ids.includes(id)))
+      return own || !!queueNext(S, date, today)
+    }).length
+    return { done: thisWeek.length, planned }
+  }
   const q0 = queueOf(S)
   const q = q0 && today >= q0.startsOn ? q0 : null
   // A weekday counts as planned only for routines that still exist (a pointer left behind by a

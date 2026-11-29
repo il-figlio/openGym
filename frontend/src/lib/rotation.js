@@ -34,6 +34,7 @@
 
 import { isoOf, todayISO, uid } from './format.js'
 import { queueOf, queueView } from './queue.js'
+import { ownsStudioCycleDay } from './studio-cycle-pins.js'
 
 const routineIdsOf = w => (Array.isArray(w?.routineIds) ? w.routineIds : (w?.routineId ? [w.routineId] : []))
 const dayAfter = iso => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + 1); return isoOf(d) }
@@ -109,9 +110,14 @@ const sinceAfter = (s, q, now) => Math.max(now, ...creditWindow(s, q).map(w => (
  */
 const sweepPins = (s, ids, today) => {
   if (!ids.length) return
-  Object.keys(s.dayPlan || {}).forEach(iso => {
-    if (iso >= today && ids.includes(s.dayPlan[iso])) delete s.dayPlan[iso]
-  })
+  for (const iso of Object.keys(s.dayPlan || {})) {
+    if (iso < today || !ids.includes(s.dayPlan[iso])) continue
+    if (ownsStudioCycleDay(s, iso)) {
+      if (s.studioCycle.version !== 2) continue
+      delete s.studioCycle.previous[iso]
+    }
+    delete s.dayPlan[iso]
+  }
 }
 
 /** Settings → Rotation with a saved rotation and no queue. False when nothing valid is left to start. */

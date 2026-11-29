@@ -155,7 +155,11 @@ export function StudioLocker() {
   }
   const openName = create => useUI.getState().openSheet(close => <NameSheet close={close}
     initial={create ? '' : profile.name} title={create ? 'New profile' : 'Rename profile'}
-    onSave={name => create ? createStudioProfile({ name }) : updateStudioProfile({ name })} />)
+    onSave={name => {
+      if (!create) return updateStudioProfile({ name })
+      useStore.getState().assertStudioProfileSaved()
+      createStudioProfile({ name })
+    }} />)
   const openCharacter = () => chooseCharacter(form.id, value => save(() => {
     if (value !== form.id) updateStudioProfile({ form: value, accent: characterPalettes[value].color })
   }))
@@ -186,10 +190,17 @@ export function StudioLocker() {
         const { profile: saved, data } = backup
         if (!saved || !forms.some(form => form.id === saved.form) || !/^#[\da-f]{6}$/i.test(saved.accent))
           throw new Error('The backup does not contain a valid character profile.')
-        createStudioProfile({ name: saved.name, form: saved.form, accent: saved.accent }, data)
+        let training = null
+        if (backup.version === 2) {
+          const { readBackupFile } = await import('../lib/backup-media.js')
+          training = (await readBackupFile(new Blob([JSON.stringify(backup.training)]))).state
+        }
+        useStore.getState().assertStudioProfileSaved()
+        createStudioProfile({ name: saved.name, form: saved.form, accent: saved.accent }, data, training)
         setMessage('Profile imported.')
         return
       }
+      if (backup.version === 2) throw new Error('Choose Restore profile backup to bring back this BodyBeast profile.')
       const { appendStudioHistory, prepareStudioHistory } = await import('../lib/studio-import.js')
       const { S, update } = useStore.getState()
       const workouts = prepareStudioHistory(backup, S)
@@ -248,14 +259,14 @@ export function StudioLocker() {
       <input ref={lookFile} type="file" aria-label="BodyBeast look file" accept=".json,application/json" onChange={loadLook} hidden />
     </Section>
     <Section title="Profiles and data" footer={message ? <span role="status">{message}</span> : null}>
-      <SelectRow icon="personCircle" title="Local profile" value={profile.id} onChange={id => save(() => selectStudioProfile(id))}
+      <SelectRow icon="personCircle" title="Local profile" value={profile.id} onChange={id => save(() => { useStore.getState().assertStudioProfileSaved(); selectStudioProfile(id) })}
         options={profiles.map(p => ({ value: p.id, label: p.name }))} />
       <Row icon="pencil" title="Rename profile" accessory="chevron" onClick={() => openName(false)} />
       <Row icon="plusCircle" title="New profile" accessory="chevron" onClick={() => openName(true)} />
-      <Row icon="download" title="Export character backup" onClick={() => save(() => downloadJson(studioProfileBackup(), profile.name + ' - training profile.json'))} />
-      <Row icon="folder" title="Restore character backup" onClick={() => file.current.click()} />
+      <Row icon="download" title="Export profile backup" subtitle="Character, rewards, and training data as JSON. Media files export separately in Settings." onClick={() => save(() => downloadJson(studioProfileBackup(useStore.getState().S), profile.name + ' - training profile.json'))} />
+      <Row icon="folder" title="Restore profile backup" subtitle="Import a backup as a new local profile." onClick={() => file.current.click()} />
       <Row icon="history" title="Import workout history" onClick={() => historyFile.current.click()} />
-      <input ref={file} type="file" aria-label="Character backup file" accept=".json,application/json" onChange={event => importFile(event, false)} hidden />
+      <input ref={file} type="file" aria-label="Profile backup file" accept=".json,application/json" onChange={event => importFile(event, false)} hidden />
       <input ref={historyFile} type="file" aria-label="Workout history file" accept=".json,application/json" onChange={event => importFile(event, true)} hidden />
     </Section>
   </div>

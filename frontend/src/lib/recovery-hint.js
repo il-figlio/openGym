@@ -17,6 +17,7 @@
 // "recovering" band below it is normal training and says nothing. Only people who train get a
 // hint: three workouts in the last 30 days, so a new profile is not told its back is neglected.
 // The card can be put away for the day (S.recoveryHintDay) and switched off (S.recoveryHint).
+import { scheduledOverride } from './studio-cycle-pins.js'
 import { loadOfWorkouts, loadOfRoutine } from './muscles.js'
 import { workoutAt, effectiveRoutines } from './history.js'
 import { t } from './i18n.js'
@@ -98,7 +99,7 @@ export function recoveryHint(S, { now = Date.now(), today = iso(now), fatigue = 
 
   const routines = effectiveRoutines(S, today).filter(r => (r?.ex || []).length)
   const hasPlan = Object.values(S.week || {}).some(v => [].concat(v || []).length) || !!(S.queue?.ids || []).length
-  const restDay = !routines.length && (hasPlan || S.dayPlan?.[today] === 'rest')
+  const restDay = !routines.length && (hasPlan || scheduledOverride(S, today) === 'rest')
 
   if (restDay) {
     const region = recovering[0]

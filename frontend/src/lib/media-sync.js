@@ -1,3 +1,4 @@
+import { studioStorageKey } from './studio.js'
 /* Photos and videos of custom exercises and of logged workouts between this device and its server.
  *
  * ONE mechanism for every move between modes, keyed by content hash and safe to repeat: ask the
@@ -41,7 +42,7 @@ const RECENT_WORKOUT_POSTERS = 20
 // Refusals that will not change by trying again: the file stays here, pending, and is not
 // offered again until someone asks (the Settings row).
 const REJECTED = new Set(['media-too-large', 'media-type', 'media-invalid', 'media-too-long', 'proxy-too-large', 'hash-mismatch'])
-const PERSISTED_KEY = 'gym_state_v1'
+const PERSISTED_KEY = studioStorageKey('gym_state_v1')
 
 const hasSetMedia = w => Array.isArray(w?.entries) && w.entries.some(e => Array.isArray(e?.sets) && e.sets.some(s => Array.isArray(s?.media) && s.media.length))
 const sleep = ms => new Promise(r => setTimeout(r, ms))

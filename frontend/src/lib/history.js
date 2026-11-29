@@ -31,6 +31,7 @@ import { t } from './i18n-core.js'
 import { isoRun, ltrRun } from './bidi.js'
 import { gymSplitView } from './gym-split.js'
 import { queueNext, pinState, queueLiveOn } from './queue.js'
+import { studioCycleRoutineFor } from './studio-cycle-pins.js'
 import { isPyramid, pyramidLabel, pyramidTargetAt, pyramidWeightAt, PYRAMID_MAX } from './pyramid.js'
 
 // When a workout happened, as epoch ms: its own recorded start, else noon on its calendar day.
@@ -590,9 +591,12 @@ export function bestWeightFor(S, exId, as) {
  * other days. Once the session is done the pin is fulfilled and the day reads as if unpinned.
  */
 export function effectiveRoutineIds(S, iso, today = todayISO()) {
+  const cycle = studioCycleRoutineFor(S, iso)
+  if (cycle === 'rest') return []
+  if (cycle !== undefined && S.routines.some(r => r.id === cycle)) return [cycle]
   const ov = S.dayPlan[iso]
   if (ov === 'rest') return []
-  const pin = pinState(S, ov, today)
+  const pin = pinState(S, ov, today, iso)
   if (!pin && ov && S.routines.some(r => r.id === ov)) return [ov]
   const wd = new Date(iso + 'T12:00:00').getDay()
   const weekday = [].concat(S.week[wd] || []).filter(id => S.routines.some(r => r.id === id))

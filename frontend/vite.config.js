@@ -80,6 +80,7 @@ const swStamp = {
     ] : []
     for (const file of studio) hash.update(readFileSync(join(outDir, file)))
     const stamp = hash.digest('hex').slice(0, 10)
+    lazy = lazy.filter(file => existsSync(join(outDir, file)))
     let worker = stampSw(readFileSync(sw, 'utf8'), { stamp, lazy })
     if (studio.length) worker = worker.replace('opengym-rt-', 'training-studio-gym-')
       .replace("'__STUDIO_ASSETS__'", JSON.stringify(JSON.stringify(studio)))

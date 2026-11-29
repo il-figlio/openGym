@@ -1,4 +1,6 @@
-.studio-cycle-start { display: grid; gap: 10px; }
+.studio-cycle-start { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.studio-cycle-start h3, .studio-cycle-start p, .studio-cycle-page .lrow-t, .studio-cycle-import-error { overflow-wrap: anywhere; }
+.studio-cycle-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .studio-cycle-start p { margin: 0; }
 .studio-cycle-start label { display: grid; gap: 6px; min-width: 0; }
 .studio-cycle-start input { min-width: 0; }

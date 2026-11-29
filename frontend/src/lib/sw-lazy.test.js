@@ -14,11 +14,11 @@ const shell = '<html><head><script src="./assets/index-new.js"></script></head><
 function install(sw, fetchImpl) {
   const listeners = {}
   const caches = new Map()
-  const open = async n => { if (!caches.has(n)) caches.set(n, new Map()); const m = caches.get(n); return { put: async (k, v) => { m.set(String(k), v) }, add: async () => {}, match: async k => m.get(String(k)), keys: async () => [...m.keys()] } }
+  const open = async n => { if (!caches.has(n)) caches.set(n, new Map()); const m = caches.get(n); return { put: async (k, v) => { m.set(String(k), v) }, add: async () => {}, addAll: async () => {}, match: async k => m.get(String(k)), keys: async () => [...m.keys()] } }
   const context = {
     self: { addEventListener: (t, f) => { listeners[t] = f }, skipWaiting: () => {}, clients: { claim: async () => {} }, registration: {} },
     caches: { open, keys: async () => [...caches.keys()], delete: async n => caches.delete(n), match: async () => undefined },
-    fetch: fetchImpl, location: { origin: 'https://gym.example' }, URL, setTimeout, clearTimeout, console, Response,
+    fetch: fetchImpl, location: { origin: 'https://gym.example', href: 'https://gym.example/sw.js' }, URL, setTimeout, clearTimeout, console, Response,
   }
   vm.runInNewContext(sw, context)
   let done
@@ -53,6 +53,17 @@ describe('the worker keeps the on-demand code too', () => {
     const asked = []
     await install(source, async u => { asked.push(String(u)); return String(u) === 'index.html' ? ok(shell) : ok('') })
     expect(asked).toEqual(['index.html', './assets/index-new.js'])
+  })
+
+  it('installs the Studio shell at its canonical URL on a static host', async () => {
+    const worker = source.replace("'__STUDIO_ASSETS__'", JSON.stringify(JSON.stringify(['./studio/program.json'])))
+    const asked = []
+    const cache = await install(worker, async u => {
+      asked.push(String(u))
+      return u === 'index.html' ? { ok: true, redirected: true } : ok(u === './' ? shell : '')
+    })
+    expect(asked).toEqual(['./', './assets/index-new.js'])
+    expect(await cache.get('index.html').text()).toBe(shell)
   })
 
   it('the build lists code and styles, not the language packs (but the English steps)', () => {

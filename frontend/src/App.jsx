@@ -114,7 +114,7 @@ const CheckIn = lazyView(() => import('./views/CheckIn.jsx'))
 const RoutineEdit = lazyView(() => import('./views/RoutineEdit.jsx'))
 const Programmes = lazyView(() => import('./views/Programmes.jsx'))
 const ProgrammeEdit = lazyView(() => import('./views/Programmes.jsx').then(m => ({ default: m.ProgrammeEdit })))
-const StudioCycles = lazyView(() => import('./views/StudioCycles.jsx'))
+const StudioCycles = import.meta.env.VITE_STUDIO === '1' ? lazyView(() => import('./views/StudioCycles.jsx')) : null
 const Stats = lazyView(() => import('./views/Stats.jsx'))
 const History = lazyView(() => import('./views/History.jsx'))
 const Library = lazyView(() => import('./views/Library.jsx'))

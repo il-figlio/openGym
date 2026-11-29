@@ -1,17 +1,21 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { fmtDate, todayISO } from '../lib/format.js'
 import { REST } from '../lib/rotation.js'
-import { STUDIO_CYCLES, cycleProgress, cycleSchedule, importStudioCycle, moveStudioCycleWorkout, startStudioCycle, stopStudioCycle } from '../lib/studio-cycles.js'
-import { confirmSheet } from '../sheets.jsx'
+import { STUDIO_CYCLES, availableCycleRestDays, cycleProgress, cycleSchedule, importStudioCycle, moveStudioCycleWorkout, startStudioCycle, stopStudioCycle } from '../lib/studio-cycles.js'
+import { ownsStudioCycleDay, validStudioCycle } from '../lib/studio-cycle-pins.js'
+import { afterScrollRestore } from '../components/Modals.jsx'
 import Icon from '../components/Icon.jsx'
 import { Button, Row, Section, TextField } from '../components/ui.jsx'
 import './studio-cycles.css'
 
 const update = change => useStore.getState().update(change)
 const official = 'https://www.bodi.com/products/body-beast'
+const restoreFocus = ref => requestAnimationFrame(() => afterScrollRestore(() => {
+  if (!useUI.getState().sheets.length) ref.current?.focus()
+}))
 
 function cycleSize(cycle) {
   return `${cycle.weeks.length} weeks · ${cycle.weeks.flat().filter(Boolean).length} workouts`
@@ -28,12 +32,11 @@ function downloadTemplate() {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function StartCycle({ cycle, close }) {
-  const state = useStore(store => store.S)
+function StartCycle({ cycle, expected, close, onStarted }) {
   const [date, setDate] = useState(todayISO)
   const [message, setMessage] = useState('')
   const start = () => {
-    try { update(s => startStudioCycle(s, cycle, date)); close() }
+    try { update(s => startStudioCycle(s, cycle, date, todayISO(), expected)); close(); onStarted() }
     catch (error) { setMessage(error.message) }
   }
   return <div className="studio-cycle-start">
@@ -44,20 +47,18 @@ function StartCycle({ cycle, close }) {
       <TextField type="date" id="studio-cycle-start" value={date} min={todayISO()}
         onChange={e => { setDate(e.target.value); setMessage('') }} />
     </label>
-    <p className="small muted">{state.studioCycle ? 'This replaces your active cycle. ' : ''}Cycle days take priority in the calendar. Ending the cycle restores the previous schedule.</p>
+    <p className="small muted">{expected ? 'This replaces your active cycle. ' : ''}Cycle days take priority in the calendar. Ending the cycle restores the previous schedule.</p>
     {message && <p role="alert">{message}</p>}
-    <Button variant="primary" onClick={start} disabled={!date}>{state.studioCycle ? 'Replace active cycle' : 'Start cycle'}</Button>
+    <Button variant="primary" onClick={start} disabled={!date}>{expected ? 'Replace active cycle' : 'Start cycle'}</Button>
   </div>
 }
 
-function MoveSession({ day, close }) {
+function MoveSession({ day, expected, close, onMoved }) {
   const state = useStore(store => store.S)
   const [message, setMessage] = useState('')
-  const today = todayISO()
-  const restDays = state.studioCycle?.days.filter(candidate => candidate.date >= today && candidate.routine === REST &&
-    state.dayPlan[candidate.date] === REST && state.active?.d !== candidate.date) ?? []
+  const restDays = availableCycleRestDays(state)
   const move = to => {
-    try { update(s => moveStudioCycleWorkout(s, day.date, to)); close() }
+    try { update(s => moveStudioCycleWorkout(s, day.date, to, todayISO(), expected)); close(); onMoved(to) }
     catch (error) { setMessage(error.message) }
   }
   return <>
@@ -70,8 +71,24 @@ function MoveSession({ day, close }) {
   </>
 }
 
-function ActiveCycle({ state }) {
-  const cycle = state.studioCycle
+function EndCycle({ expected, close, onEnded }) {
+  const [message, setMessage] = useState('')
+  const end = () => {
+    try { update(s => stopStudioCycle(s, expected)); close(); onEnded() }
+    catch (error) { setMessage(error.message) }
+  }
+  return <div className="studio-cycle-start">
+    <h3>End this cycle?</h3>
+    <p className="muted">Your previous schedule returns. Logged workouts stay in your history.</p>
+    {message && <p role="alert">{message}</p>}
+    <Button variant="danger" onClick={end}>End cycle</Button>
+    <Button variant="ghost" onClick={close}>Cancel</Button>
+  </div>
+}
+
+function ActiveCycle({ cycle, state, onEnded }) {
+  const weekTitle = useRef(null)
+  const [announcement, setAnnouncement] = useState('')
   const today = todayISO()
   const { logged, total } = cycleProgress(state)
   const totalWeeks = cycle.days.length / 7
@@ -82,8 +99,9 @@ function ActiveCycle({ state }) {
   const titleById = new Map(state.routines.map(r => [r.id, r.name]))
   const status = logged.size === total ? 'Complete' : upcoming < 0 ? 'Schedule finished' :
     `${cycle.startedOn > today ? 'Starts' : 'Started'} ${fmtDate(cycle.startedOn, false)}`
-  const end = () => confirmSheet({ title: 'End this cycle?', message: 'Your previous schedule returns. Logged workouts stay in your history.',
-    confirmText: 'End cycle', onConfirm: () => update(stopStudioCycle) })
+  const openMove = day => useUI.getState().openSheet(close => <MoveSession day={day} expected={cycle} close={close}
+    onMoved={to => { setAnnouncement(`Workout moved to ${fmtDate(to, true, true)}.`); restoreFocus(weekTitle) }} />)
+  const end = () => useUI.getState().openSheet(close => <EndCycle expected={cycle} close={close} onEnded={onEnded} />)
   return <>
     <Section title="Active cycle">
       <Row icon="calendar" title={cycle.name} subtitle={`${status} · ${totalWeeks} weeks`}
@@ -92,21 +110,22 @@ function ActiveCycle({ state }) {
     </Section>
     <div className="row studio-cycle-week">
       <button type="button" className="iconbtn" aria-label="Previous week" disabled={current === 0} onClick={() => setWeek(current - 1)}><Icon name="chevronLeft" /></button>
-      <strong>Week {current + 1} of {totalWeeks}</strong>
+      <strong tabIndex={-1} ref={weekTitle}>Week {current + 1} of {totalWeeks}</strong>
       <button type="button" className="iconbtn" aria-label="Next week" disabled={current + 1 >= totalWeeks} onClick={() => setWeek(current + 1)}><Icon name="chevronRight" /></button>
     </div>
-    <Section footer="Select an upcoming workout to move it to a rest day. Start today’s workout from Home.">
+    <Section footer="Select an unlogged workout to move it to a rest day. Start today’s workout from Home.">
       {days.map(day => {
         const rest = day.routine === REST
         const name = rest ? 'Rest day' : titleById.get(day.routine) || 'Routine unavailable'
         const done = logged.has(day.date)
-        const changed = state.dayPlan[day.date] !== day.routine
-        const canMove = !rest && !done && !changed && titleById.has(day.routine) && day.date >= today && state.active?.d !== day.date
+        const changed = !ownsStudioCycleDay(state, day.date)
+        const canMove = !rest && !done && !changed && titleById.has(day.routine) && state.active?.d !== day.date
         return <Row key={day.date} title={name} subtitle={fmtDate(day.date, true)} icon={done ? 'check' : rest ? 'calendar' : 'dumbbell'}
           value={done ? 'Logged' : changed ? 'Calendar changed' : undefined} accessory={canMove ? 'chevron' : 'none'}
-          onClick={canMove ? () => useUI.getState().openSheet(close => <MoveSession day={day} close={close} />) : undefined} />
+          onClick={canMove ? () => openMove(day) : undefined} />
       })}
     </Section>
+    <p role="status" className="studio-cycle-status">{announcement}</p>
     <Button variant="ghost" onClick={end}>End cycle</Button>
   </>
 }
@@ -115,31 +134,40 @@ export default function StudioCycles() {
   const nav = useNavigate()
   const state = useStore(store => store.S)
   const file = useRef(null)
+  const heading = useRef(null)
+  const pendingImport = useRef(0)
   const [message, setMessage] = useState('')
-  const preview = cycle => useUI.getState().openSheet(close => <StartCycle close={close} cycle={cycle} />)
+  const active = validStudioCycle(state.studioCycle)
+  useEffect(() => () => { pendingImport.current += 1 }, [])
+  const preview = cycle => {
+    const expected = validStudioCycle(useStore.getState().S.studioCycle)
+    useUI.getState().openSheet(close => <StartCycle close={close} cycle={cycle} expected={expected} onStarted={() => restoreFocus(heading)} />)
+  }
   const upload = async event => {
     const selected = event.target.files?.[0]
     event.target.value = ''
     if (!selected) return
+    const request = ++pendingImport.current
     try {
       if (selected.size > 64000) throw new Error('Choose a calendar file under 64 KB.')
       const cycle = importStudioCycle(await selected.text())
+      if (request !== pendingImport.current) return
       cycleSchedule(cycle, todayISO(), useStore.getState().S.routines)
       setMessage('')
       preview(cycle)
-    } catch (error) { setMessage(error.message) }
+    } catch (error) { if (request === pendingImport.current) setMessage(error.message) }
   }
-  return <div className="narrow">
+  return <div className="narrow studio-cycle-page">
     <div className="hdr">
       <button type="button" className="iconbtn" data-back="/plan" onClick={() => nav('/plan')} aria-label="Back to Plan"><Icon name="chevronLeft" /></button>
-      <div className="grow"><h1>Training cycles</h1><div className="sub">Choose a schedule and a start date.</div></div>
+      <div className="grow"><h1 tabIndex={-1} ref={heading}>Training cycles</h1><div className="sub">Choose a schedule and a start date.</div></div>
     </div>
-    {state.studioCycle && <ActiveCycle key={`${state.studioCycle.startedOn}|${state.studioCycle.name}`} state={state} />}
+    {active && <ActiveCycle key={active.id || `${active.startedOn}|${active.name}`} cycle={active} state={state} onEnded={() => restoreFocus(heading)} />}
     <Section title="BodyBeast schedules" footer="These schedules were written for this app.">
       {STUDIO_CYCLES.map(cycle => <Row key={cycle.id} icon="calendar" title={cycle.name}
         subtitle={`${cycleSize(cycle)} · ${cycle.description}`} accessory="chevron" onClick={() => preview(cycle)} />)}
     </Section>
-    <Section title="Bring your own calendar" footer={message ? <span role="alert">{message}</span> : 'Each week lists seven days. Use your routine names and leave rest days blank with null.'}>
+    <Section title="Bring your own calendar" footer={message ? <span className="studio-cycle-import-error" role="alert">{message}</span> : 'Each week lists seven days. Use your routine names and leave rest days blank with null.'}>
       <Row icon="download" title="Download JSON template" onClick={downloadTemplate} />
       <Row icon="folder" title="Import a training calendar" onClick={() => file.current.click()} />
       <Row icon="link" title="Official Body Beast program" onClick={() => window.open(official, '_blank', 'noopener')} />

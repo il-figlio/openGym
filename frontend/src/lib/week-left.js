@@ -18,6 +18,7 @@ import { weekTally, queueOf } from './queue.js'
 import { scheduleModeOf } from './rotation.js'
 import { weekKey, weekStartOf, todayISO } from './format.js'
 import { effectiveRoutineIds } from './history.js'
+import { ownsStudioCycleDay, studioCycleInWeek } from './studio-cycle-pins.js'
 
 export const WEEK_TARGET_MAX = 7
 
@@ -33,7 +34,7 @@ export function workoutsLeft(S, today = todayISO()) {
   const st = { ...S, routines: S.routines || [], workouts: S.workouts || [], week: S.week || {} }
   const q = queueOf(st)
   const managed = !!q && !!st.rotation && q.rotationId === st.rotation.id
-  if (scheduleModeOf(st) === 'rotation' && (managed || !q)) {
+  if (scheduleModeOf(st) === 'rotation' && (managed || !q) && !studioCycleInWeek(st, weekKey(today, weekStartOf(st)))) {
     const of = weekTargetOf(st)
     if (!of) return null
     const ws = weekStartOf(st)
@@ -54,7 +55,7 @@ function todayOpen(S, today) {
   let ids
   try { ids = effectiveRoutineIds({ dayPlan: {}, ...S }, today, today) } catch { return false }
   if (!ids.length) return false
-  const queueIds = queueOf(S)?.ids || []
+  const queueIds = ownsStudioCycleDay(S, today) ? [] : queueOf(S)?.ids || []
   const logged = S.workouts.filter(w => w && w.d === today)
   const covered = id => !queueIds.includes(id) && logged.some(w => (Array.isArray(w.routineIds) ? w.routineIds : [w.routineId]).includes(id))
   return !ids.every(covered)

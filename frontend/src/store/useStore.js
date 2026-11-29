@@ -5,8 +5,9 @@ import { localTZ, todayISO } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
 import { registerCustom, healCustomEx } from '../lib/exercises.js'
 import { syncGymInventory } from '../lib/gym-inventory.js'
+import { validStudioCycle } from '../lib/studio-cycle-pins.js'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
-import { STUDIO, STUDIO_SEED } from '../lib/studio.js'
+import { STUDIO, STUDIO_SEED, STUDIO_LEGACY_MIGRATED, studioStorageKey, studioProfileBackup } from '../lib/studio.js'
 import { rememberDefaultLang } from '../lib/default-lang.js'
 import { guestAllowed } from '../lib/guest.js'
 import { stateJson } from '../lib/state-json.js'
@@ -35,41 +36,45 @@ import { WC_DEFAULT } from '../lib/workout-controls.js'
 import { sanitizeAccent, NEW_ACCENT } from '../lib/accent.js'
 import { registerExerciseAliases } from '../lib/exercise-aliases.js'
 
-const KEY = 'gym_state_v1'
+const KEY = studioStorageKey('gym_state_v1')
+const OWNER_KEY = studioStorageKey('gym_owner')
+const USER_KEY = studioStorageKey('gym_user')
+const OWNER_NAME_KEY = studioStorageKey('gym_owner_name')
+const GUEST_KEY = studioStorageKey('gym_guest')
 // Where the saved copy stands with the server: the revision it descends from, and its own `_ts`
 // at that moment. `rev` goes back to the server as `baseRev` on every push, so a write over a
 // document this device never saw is refused (409) instead of dropping another device's work;
 // `ts` tells a pull whether anything changed here since. Each tab keeps its own in memory (`meta`
 // in the store); this marker is written beside the saved copy for whichever tab loads it next.
 // See pushState/pullState.
-const SYNC_KEY = 'gym_sync'
+const SYNC_KEY = studioStorageKey('gym_sync')
 // Which write of the saved copy this is: a tab finds another tab's write by it (persist, joinSaved).
-const WID_KEY = 'gym_state_wid'
+const WID_KEY = studioStorageKey('gym_state_wid')
 // Whose copy that write was: the owner (gym_owner) the writing tab held, '' for a guest's. A tab
 // joins only a copy written under the owner it holds itself (joinSaved, syncFromSaved).
-const WID_OWNER_KEY = 'gym_state_owner'
-const DIRTY_KEY = 'gym_dirty'          // the saved copy owes the server a change
+const WID_OWNER_KEY = studioStorageKey('gym_state_owner')
+const DIRTY_KEY = studioStorageKey('gym_dirty')          // the saved copy owes the server a change
 // An owed copy an older app (v1.3.9) left behind: its first sync stamps what it changed
 // (lib/sync-legacy.js), holding the fingerprint that app last agreed on with the server.
-const LEGACY_KEY = 'gym_legacy_owed'
-const SYNCED_AT_KEY = 'gym_synced_at'  // when this device and the server last held the same copy
-const SYNCED_FP_KEY = 'gym_synced_fp'  // a fingerprint of that copy (lib/sync-changes.js)
+const LEGACY_KEY = studioStorageKey('gym_legacy_owed')
+const SYNCED_AT_KEY = studioStorageKey('gym_synced_at')  // when this device and the server last held the same copy
+const SYNCED_FP_KEY = studioStorageKey('gym_synced_fp')  // a fingerprint of that copy (lib/sync-changes.js)
 // Changes a forced sign-out or disconnect kept on this device, by server and account, until it
 // reaches that server as that account again. On a phone also a file beside the state mirror.
-const STASH_KEY = 'gym_stash'
+const STASH_KEY = studioStorageKey('gym_stash')
 const STASH_FILE = 'opengym-stash.json'
 // A browser sign-out whose request never reached the server. The session cookie is HttpOnly, so
 // only the server's answer to /api/logout takes it out of the browser; until that answer comes,
 // boot sends the logout again instead of asking /api/me, which would sign the browser straight
 // back in with no passkey or password. Any sign-in replaces the cookie and clears the mark.
-const LOGOUT_OWED_KEY = 'gym_logout_owed'
+const LOGOUT_OWED_KEY = studioStorageKey('gym_logout_owed')
 // A sign-in (or a phone's pairing) whose question about this device's own entries has not been
 // answered yet (adoptProfile): { uid, rejoined, alwaysAsk }. Until it is, nothing syncs — the copy
 // on this device may still be a guest's, and a pull or push in that window used to send it over the
 // account's profile (QA, v1.3.9: a phone's one workout replaced the twelve on the server while the
 // question was open). Kept in storage so an app killed with the question open asks it again on
 // the next start instead of pushing the copy it still holds.
-const ADOPT_KEY = 'gym_adopt'
+const ADOPT_KEY = studioStorageKey('gym_adopt')
 // Reads the mark with no argument, sets or clears it with one. Storage that cannot be read owes nothing.
 function logoutOwed(on) {
   try {
@@ -367,12 +372,17 @@ export function restartedState(cur) {
   return s
 }
 
+function normalizeStudioCycle(state) {
+  if (STUDIO && state?.studioCycle != null && !validStudioCycle(state.studioCycle)) return { ...state, studioCycle: null }
+  return state
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const saved = JSON.parse(raw)
-      const s = sanitizeAccent(Object.assign(clone(DEF), saved))
+      const s = normalizeStudioCycle(sanitizeAccent(Object.assign(clone(DEF), saved)))
       if (!saved.lang) s.lang = detectedLang()
       return s
     }
@@ -430,7 +440,7 @@ export const useStore = create((set, get) => {
   // as it was. Syncing waits meanwhile (a pull landing in the copy would be lost with it).
   let sandbox = null       // { real, owesPush }
   const live = () => (sandbox ? sandbox.real : get().S)
-  let seenOwner = (() => { try { return localStorage.getItem('gym_owner') } catch { return null } })()
+  let seenOwner = (() => { try { return localStorage.getItem(OWNER_KEY) } catch { return null } })()
   // Another tab signed in or out under this one (the gym_owner storage event below): what this
   // tab holds is no copy of the new owner's, so it writes nothing until it has taken that owner's
   // saved copy as it is (takeSaved).
@@ -630,7 +640,7 @@ export const useStore = create((set, get) => {
   const saveMirror = () => (mirrorQ = mirrorQ.then(async () => {
     const S = live()
     let owner = null
-    try { owner = localStorage.getItem('gym_owner') } catch { /* unknown — the file is then nobody's */ }
+    try { owner = localStorage.getItem(OWNER_KEY) } catch { /* unknown — the file is then nobody's */ }
     await nativeSave(S)
     await writeJsonFile(MIRROR_OWNER_FILE, { owner, ts: S._ts || 0 })
   }).catch(() => {}))
@@ -664,7 +674,7 @@ export const useStore = create((set, get) => {
      belongs to the browser, not the tab: it is the saved copy's unless this change touched it. */
   const sameCopy = (a, b) => JSON.stringify({ ...a, _ts: 0 }) === JSON.stringify({ ...b, _ts: 0 })
   const readWid = () => { try { return localStorage.getItem(WID_KEY) } catch { return null } }
-  const readOwner = () => { try { return localStorage.getItem('gym_owner') } catch { return null } }
+  const readOwner = () => { try { return localStorage.getItem(OWNER_KEY) } catch { return null } }
   // The owner the saved copy was written under; null for a copy saved before this was recorded.
   const readWidOwner = () => { try { return localStorage.getItem(WID_OWNER_KEY) } catch { return null } }
   // The saved copy is the one this tab may join: written under the owner this tab holds. QA
@@ -677,7 +687,7 @@ export const useStore = create((set, get) => {
     return tag === null || tag === (seenOwner || '')
   }
   const readSaved = () => {
-    try { const raw = localStorage.getItem(KEY); return raw ? Object.assign(clone(DEF), JSON.parse(raw)) : null } catch { return null }
+    try { const raw = localStorage.getItem(KEY); return raw ? normalizeStudioCycle(Object.assign(clone(DEF), JSON.parse(raw))) : null } catch { return null }
   }
   // Another tab's copy joined into `mine`; `touched` when this change set the running workout.
   const joinTabs = (mine, theirs, touched) => {
@@ -715,6 +725,7 @@ export const useStore = create((set, get) => {
     const { base, owed } = metaOf()   // the copy being replaced; the new one stands where it stood
     const joined = joinSaved(S, get()?.S)
     if (joined) S = joined
+    if (STUDIO && S.studioCycle !== get()?.S?.studioCycle) S = normalizeStudioCycle(S)
     // A join holds another tab's changes, which this copy then owes the server too.
     if (stamp || joined) S._ts = Math.max(Date.now(), (base?.ts || 0) + 1, Number(S._ts) || 0)
     // Every copy that enters the store — an edit, a pull, an adoption, a restored backup — has its
@@ -958,7 +969,7 @@ export const useStore = create((set, get) => {
   // there passes the same check. The owner key goes first on both a sign-in and a sign-out, so
   // this runs before the new owner's copy reaches this tab.
   window.addEventListener('storage', e => {
-    if (e.key !== 'gym_owner') return
+    if (e.key !== OWNER_KEY) return
     const owner = readOwner()
     if (owner === seenOwner) return
     if (sandbox) get().leaveTourSandbox()
@@ -994,7 +1005,7 @@ export const useStore = create((set, get) => {
     if (e.key !== SYNC_KEY || !e.newValue) return
     if (!get().user && !followSignIn()) return
     const user = get().user
-    if (!user || localStorage.getItem('gym_owner') !== user.id) return
+    if (!user || localStorage.getItem(OWNER_KEY) !== user.id) return
     let theirs = null
     try { theirs = JSON.parse(e.newValue) } catch { return }
     if (theirs?.rev == null || (theirs.rev === metaOf().base?.rev && theirs.wid === metaOf().base?.wid)) return
@@ -1034,7 +1045,7 @@ export const useStore = create((set, get) => {
     const owner = readOwner()
     if (!owner || owner !== seenOwner || readWidOwner() !== owner || readWid() !== seenWid) return false
     let u = null
-    try { u = JSON.parse(localStorage.getItem('gym_user')) } catch { return false }
+    try { u = JSON.parse(localStorage.getItem(USER_KEY)) } catch { return false }
     if (!u || u.id !== owner) return false
     const m = readAdopt()
     if (m && m.uid === owner) return false
@@ -1106,12 +1117,12 @@ export const useStore = create((set, get) => {
   const clearLocalSession = () => {
     const hadMedia = keptHashes(get().S).size > 0
     get().setUser(null)
-    localStorage.removeItem('gym_guest')
+    localStorage.removeItem(GUEST_KEY)
     forgetSync()
     releaseAdopt()   // the copy it was about is gone
     localStorage.removeItem(KEY)
-    localStorage.removeItem('gym_owner_name')
-    localStorage.removeItem('gym_owner')
+    localStorage.removeItem(OWNER_NAME_KEY)
+    localStorage.removeItem(OWNER_KEY)
     seenOwner = null   // a guest's tab now: it joins what other signed-out tabs save (as setUser)
     handedOver = false
     // Signed out, this device is nobody's: the sign-in screen is in the instance's language.
@@ -1203,7 +1214,7 @@ export const useStore = create((set, get) => {
     // The name comes from beside the owner when the account is no longer signed in here (its
     // session ended), so the screens say whose changes these are rather than an id.
     let name = get().user?.id === uid ? get().user.name || '' : ''
-    if (!name) { try { name = localStorage.getItem('gym_owner_name') || '' } catch { /* the id then */ } }
+    if (!name) { try { name = localStorage.getItem(OWNER_NAME_KEY) || '' } catch { /* the id then */ } }
     const entry = { server: server || null, uid, name, at: Date.now(), state, ...(held || all[key]?.adopt ? { adopt: true } : {}) }
     all[key] = entry
     // A second full copy beside the first may not fit (a profile near the size limit): the copy
@@ -1481,9 +1492,9 @@ export const useStore = create((set, get) => {
     const of = await readJsonFile(MIRROR_OWNER_FILE)
     const who = remote?.user?.id || null
     let owner = null
-    try { owner = localStorage.getItem('gym_owner') } catch { /* evicted along with the copy */ }
+    try { owner = localStorage.getItem(OWNER_KEY) } catch { /* evicted along with the copy */ }
     if (!who || of?.owner !== who || (owner && owner !== who) || of.ts !== (saved._ts || 0)) return
-    try { if (!owner) localStorage.setItem('gym_owner', who) } catch { /* setUser writes it again */ }
+    try { if (!owner) localStorage.setItem(OWNER_KEY, who) } catch { /* setUser writes it again */ }
     seenOwner = readOwner()
     persist(sanitizeAccent(Object.assign(clone(DEF), saved)), false, false)
     dropSync()
@@ -1498,7 +1509,7 @@ export const useStore = create((set, get) => {
   // check has to ask (lib/media-owed.js). A copy without any leaves the media store unopened.
   if (keptHashes(S0).size) loadPending()
   meta.set(S0, { base: readStoredSync(), owed: storedOwed() })
-  const user0 = (() => { try { return JSON.parse(localStorage.getItem('gym_user')) || null } catch { return null } })()
+  const user0 = (() => { try { return JSON.parse(localStorage.getItem(USER_KEY)) || null } catch { return null } })()
   adoptHold = !!user0 && readAdopt()?.uid === user0.id
   syncSession = { uid: user0?.id ?? null, server: serverBase() }
   const sync0 = { offline: false, pending: storedOwed(), auth: false, lastError: null, lastSynced: (() => { try { return +localStorage.getItem(SYNCED_AT_KEY) || 0 } catch { return 0 } })(), server: serverBase(), held: adoptHold }
@@ -1561,6 +1572,10 @@ export const useStore = create((set, get) => {
     // usual wait), localStorage everywhere (persist writes it on every change). What hands a change
     // over from somewhere that keeps its own copy until told (the watch's and the Live Activity's
     // queues) waits for this before it lets go of it.
+    assertStudioProfileSaved() {
+      if (storeLag) persist(get().S, false, false)
+      if (storeLag) throw new Error('This profile has unsaved changes. Export a backup before switching.')
+    },
     saveNow() {
       return MOBILE ? nativePersist(true) : Promise.resolve()
     },
@@ -1749,10 +1764,10 @@ export const useStore = create((set, get) => {
       if (MOBILE && S.autoBackup) writeAutoBackup(S)
     },
 
-    isGuest: () => localStorage.getItem('gym_guest') === '1',
+    isGuest: () => localStorage.getItem(GUEST_KEY) === '1',
     // Choosing to go on without a server ends whatever was said about the last one.
     setGuest(v) {
-      if (v) localStorage.setItem('gym_guest', '1'); else localStorage.removeItem('gym_guest')
+      if (v) localStorage.setItem(GUEST_KEY, '1'); else localStorage.removeItem(GUEST_KEY)
       set({})
       if (v) setSync({ auth: false, offline: false, lastError: null })
     },
@@ -1792,7 +1807,7 @@ export const useStore = create((set, get) => {
         // for that account first (keepForPrevious). A proper sign-out clears the owner, so a guest's
         // data still moves into a freshly created profile. The same account coming back — a
         // phone paired again, a browser signed in again — is remembered for adoptProfile.
-        const owner = localStorage.getItem('gym_owner')
+        const owner = localStorage.getItem(OWNER_KEY)
         rejoined = owner === u.id
         const other = !!owner && owner !== u.id
         // The hold goes on before anything else can run: a poll, a resume, a debounced push.
@@ -1817,8 +1832,8 @@ export const useStore = create((set, get) => {
           localStorage.removeItem(KEY)
           // The new owner before the new copy, as on a sign-out: another tab still holding the
           // previous account's copy must not join it into this one (QA 2026-10-06).
-          localStorage.setItem('gym_owner_name', u.name || '')
-          localStorage.setItem('gym_owner', u.id)
+          localStorage.setItem(OWNER_NAME_KEY, u.name || '')
+          localStorage.setItem(OWNER_KEY, u.id)
           seenOwner = u.id
           persist(restartedState(get().S), false)
           setSync({ pending: false, lastSynced: 0, lastError: null })
@@ -1826,14 +1841,14 @@ export const useStore = create((set, get) => {
         // The mark, with the names of what this copy holds now (`pre`) — what the question is
         // about; whatever is logged later belongs to the account (runAdopt).
         if (adopt) writeAdopt({ uid: u.id, rejoined, alwaysAsk: !!adopt.alwaysAsk, pre: preOf(get().S) })
-        localStorage.setItem('gym_owner_name', u.name || '')
-        localStorage.setItem('gym_owner', u.id)
+        localStorage.setItem(OWNER_NAME_KEY, u.name || '')
+        localStorage.setItem(OWNER_KEY, u.id)
         // This tab now joins the account's saves like any tab opened on it: one opened after the
         // sign-in saves under the new owner, and a tab still comparing against the old one took
         // no part until it had saved itself, then wrote its copy over theirs (joinSaved).
         seenOwner = u.id
         handedOver = false
-        localStorage.setItem('gym_user', JSON.stringify(u)); localStorage.removeItem('gym_guest')
+        localStorage.setItem(USER_KEY, JSON.stringify(u)); localStorage.removeItem(GUEST_KEY)
         logoutOwed(false)   // this sign-in's cookie replaced the one a failed sign-out left behind
         // A profile created here (no question: this copy becomes it) is saved once under its owner
         // now. Another tab of this browser takes only a copy saved under the new owner, and went
@@ -1848,7 +1863,7 @@ export const useStore = create((set, get) => {
         // nothing on this path waits for the answer. A copy that has the key was made for a
         // session and is already the right answer, Coach or no Coach.
         if (get().config && !('coach' in get().config)) get().refreshConfig()
-      } else { rejoined = false; adoptHold = false; localStorage.removeItem('gym_user') }
+      } else { rejoined = false; adoptHold = false; localStorage.removeItem(USER_KEY) }
       set({ user: u })
       // Another account, or none: what is in flight was for the previous one (GHSA-656w-p99j-x8hf).
       if ((u?.id ?? null) !== was) newSession()
@@ -2242,7 +2257,7 @@ export const useStore = create((set, get) => {
       // Demo build (GitHub Pages): no backend at all — seed once, stay in guest mode.
       if (DEMO) {
         if (STUDIO) {
-          if (!localStorage.getItem(STUDIO_SEED)) {
+          if (!localStorage.getItem(studioStorageKey(STUDIO_SEED))) {
             try {
               const { loadStudioProgram } = await import('../lib/studio-program.js')
               const program = await loadStudioProgram()
@@ -2250,14 +2265,30 @@ export const useStore = create((set, get) => {
               const existing = new Set([...state.routines, ...state.customEx].map(item => item.id))
               const firstWorkout = program.routines[0]
               const blank = !state.routines.length && !state.workouts.length
+              const legacyCalendar = studioProfileBackup().data['exercise-study.planner.v1']?.calendar
+              const defaultDay = legacyCalendar?.[todayISO()] ? {} : { [todayISO()]: firstWorkout.id }
               persist({ ...state,
                 routines: [...state.routines, ...program.routines.filter(r => !existing.has(r.id))],
                 customEx: [...state.customEx, ...program.customEx.filter(ex => !existing.has(ex.id))],
-                ...(blank ? { dayPlan: { ...state.dayPlan, [todayISO()]: firstWorkout.id }, weighIn: false,
+                ...(blank ? { dayPlan: { ...defaultDay, ...state.dayPlan }, weighIn: false,
                   gifSize: 'mini', unit: 'lb', restSec: 0, checkIn: false, streakRuleAsk: false, showWeightCard: false } : {}),
               }, false)
-              localStorage.setItem(STUDIO_SEED, '1')
+              if (!storeLag) localStorage.setItem(studioStorageKey(STUDIO_SEED), '1')
             } catch (error) { console.warn('Training Studio program could not be initialized.', error) }
+          }
+          // The hosted Training Studio used the same local profiles. Import each profile's
+          // saved history and calendar once, after its routines exist. The original data
+          // stays readable by the legacy app, including any unfinished workout.
+          const migrated = studioStorageKey(STUDIO_LEGACY_MIGRATED)
+          if (localStorage.getItem(studioStorageKey(STUDIO_SEED)) && !localStorage.getItem(migrated)) {
+            try {
+              const backup = studioProfileBackup()
+              if (backup.data['exercise-study.workouts.v1'] || backup.data['exercise-study.planner.v1']) {
+                const { migrateStudioTraining } = await import('../lib/studio-import.js')
+                get().update(s => migrateStudioTraining(backup, s), false)
+              }
+              if (!storeLag) localStorage.setItem(migrated, '1')
+            } catch (error) { console.warn('The legacy training data could not be imported.', error) }
           }
         } else if (!localStorage.getItem(DEMO_SEEDED)) {
           localStorage.setItem(DEMO_SEEDED, '1')
@@ -2329,7 +2360,7 @@ export const useStore = create((set, get) => {
         // owes its account changes — the user is gone by then, the owner and the copy are not —
         // unless whoever is here chose to go on as a guest.
         if (e.status === 401) {
-          const kept = !!get().user || (!get().isGuest() && !!localStorage.getItem('gym_owner') && owes())
+          const kept = !!get().user || (!get().isGuest() && !!localStorage.getItem(OWNER_KEY) && owes())
           get().setUser(null)
           if (kept) failed(e, { pending: owes() })
         }

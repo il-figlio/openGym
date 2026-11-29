@@ -57,3 +57,48 @@ export function appendStudioHistory(S, workouts) {
   if (added) S.workouts.sort((a, b) => a.start - b.start)
   return added
 }
+
+// Legacy Training Studio stored templates as movement/count steps and calendar entries as
+// either a template ID or "program:" followed by a built-in workout name.
+export function migrateStudioTraining(backup, state) {
+  const planner = backup.data?.['exercise-study.planner.v1']
+  const byLegacyId = new Map(state.routines.map(r => ['program:' + r.name, r.id]))
+  const exercises = new Map(state.customEx.map(e => [e.n, e.id]))
+  const perSide = new Set(state.routines.flatMap(r => r.ex.filter(e => e.side).map(e => e.id)))
+  for (const t of Array.isArray(planner?.templates) ? planner.templates : []) {
+    if (typeof t?.id !== 'string' || !t.id.startsWith('custom:') || typeof t.name !== 'string' || !t.name.trim() ||
+      !Array.isArray(t.steps) || !t.steps.length || !t.steps.every(s => exercises.has(s?.exercise) &&
+        Number.isInteger(s.count) && s.count >= 1 && s.count <= 50 && Number.isInteger(s.target) &&
+        s.target >= 1 && s.target <= 3600 && ['sec', 'reps'].includes(s.unit) &&
+        Number.isInteger(s.rest) && s.rest >= 0 && s.rest <= 3600)) continue
+    const id = 'studio-legacy:' + t.id
+    byLegacyId.set(t.id, id)
+    if (state.routines.some(r => r.id === id)) continue
+    const ex = t.steps.map(s => {
+      const movement = exercises.get(s.exercise), side = perSide.has(movement)
+      return { id: movement, sets: s.count, ...(s.unit === 'sec' ? { mode: 'time', sec: s.target } :
+        { mode: 'reps', reps: s.target * (side ? 2 : 1) }), ...(side ? { side: true } : {}),
+        ...(s.rest ? { restSec: s.rest } : { restOff: true }), prog: 'off' }
+    })
+    state.routines.push({ id, name: t.name, emoji: 'dumbbell', ex })
+  }
+  for (const [day, key] of Object.entries(planner?.calendar || {})) {
+    const date = new Date(day + 'T12:00:00')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(+date) || isoOf(date) !== day || Object.hasOwn(state.dayPlan, day)) continue
+    const id = key === 'rest' ? key : byLegacyId.get(key)
+    if (id) state.dayPlan[day] = id
+  }
+  const legacy = backup.data?.[workoutKey]
+  if (!Array.isArray(legacy?.history)) return
+  const moved = []
+  for (const run of legacy.history) {
+    try {
+      const [workout] = prepareStudioHistory({ ...backup, data: { [workoutKey]: { history: [run] } } }, state)
+      if (!workout) continue
+      const routine = state.routines.find(r => r.name === workout.name)
+      if (routine) workout.routineIds = [routine.id]
+      moved.push(workout)
+    } catch { /* An unreadable run stays in the original app. The other runs can still migrate. */ }
+  }
+  appendStudioHistory(state, moved)
+}

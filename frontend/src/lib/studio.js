@@ -1,7 +1,7 @@
 import { BODYBEAST_GOLD } from './bodybeast-brand.js'
 import { awardTrainingDay, gearAvailable, rewardState } from './studio-rewards.js'
 
-export const STUDIO = import.meta.env.VITE_STUDIO === '1'
+export const STUDIO = import.meta.env?.VITE_STUDIO === '1'
 export const STUDIO_SEED = 'gym_studio_program_v1'
 
 export const studioAsset = path => new URL('studio/' + path, document.baseURI)
@@ -45,10 +45,19 @@ export function studioProfiles() {
   const profiles = saved.filter(value => typeof value?.id === 'string' && typeof value.name === 'string')
   return profiles.some(p => p.id === 'original') ? profiles : [defaultProfile, ...profiles]
 }
+// Bind this page to one local profile until navigation. Another tab can change the
+// default for new tabs without redirecting this tab's store or a pending reward.
+const preferredAtBoot = STUDIO ? preferredProfile() : 'original'
+const tabProfileId = STUDIO && studioProfiles().some(p => p.id === preferredAtBoot) ? preferredAtBoot : 'original'
+if (STUDIO) {
+  try { sessionStorage.setItem(profilePreference, tabProfileId) } catch { /* this page keeps its binding */ }
+}
+export const studioStorageKey = key => scopedKey(key, tabProfileId)
+
 export function studioProfile() {
-  const preferred = preferredProfile()
+  const preferred = STUDIO ? tabProfileId : preferredProfile()
   const profiles = studioProfiles()
-  return { ...defaultProfile, ...(profiles.find(p => p.id === preferred) || profiles[0]) }
+  return { ...defaultProfile, ...(profiles.find(p => p.id === preferred) || (STUDIO ? { id: tabProfileId } : profiles[0])) }
 }
 
 export function studioAvatarKey() {
@@ -102,9 +111,17 @@ export function setStudioGear(slot, name) {
 
 export function selectStudioProfile(id) {
   if (!studioProfiles().some(p => p.id === id)) return
+  if (STUDIO && id === tabProfileId) return
+  sessionStorage.setItem(profilePreference, id)
   localStorage.setItem(profilePreference, JSON.stringify(id))
-  try { sessionStorage.setItem(profilePreference, id) } catch { /* Local preference still applies. */ }
-  notifyProfile()
+  if (!STUDIO) { notifyProfile(); return }
+  // Closing an OpenGym sheet rewinds the browser history. That navigation can
+  // cancel a reload requested in the same click, leaving the old profile open.
+  if (window.history.state?.openGymSheet) {
+    const reload = () => window.location.reload()
+    const timer = setTimeout(reload, 800)
+    window.addEventListener('popstate', () => { clearTimeout(timer); reload() }, { once: true })
+  } else window.location.reload()
 }
 
 function validName(value) {
@@ -138,7 +155,7 @@ export function applyStudioAppearance({ form, accent, outfit, gear, matchAppAcce
   notifyProfile()
 }
 
-export function createStudioProfile(profile, data = null) {
+export function createStudioProfile(profile, data = null, training = null) {
   const original = validName(profile.name), profiles = studioProfiles()
   const names = new Set(profiles.map(p => p.name.toLowerCase()))
   let name = original
@@ -155,6 +172,13 @@ export function createStudioProfile(profile, data = null) {
       localStorage.setItem(target, JSON.stringify(data[key]))
       written.push(target)
     }
+    if (training) {
+      for (const [key, value] of [['gym_state_v1', JSON.stringify(training)], [STUDIO_SEED, '1'], [STUDIO_LEGACY_MIGRATED, '1']]) {
+        const target = scopedKey(key, id)
+        localStorage.setItem(target, value)
+        written.push(target)
+      }
+    }
     localStorage.setItem(profileDirectory, JSON.stringify([...profiles, { ...defaultProfile, ...profile, id, name }]))
   } catch (error) {
     written.forEach(key => localStorage.removeItem(key))
@@ -163,14 +187,16 @@ export function createStudioProfile(profile, data = null) {
   selectStudioProfile(id)
 }
 
-export function studioProfileBackup() {
+export const STUDIO_LEGACY_MIGRATED = 'gym_studio_legacy_import_v1'
+
+export function studioProfileBackup(training = null) {
   const { id, name, form, accent } = studioProfile()
   const data = {}
   for (const key of backupKeys) {
     const saved = read(scopedKey(key, id), null)
     if (saved) data[key] = saved
   }
-  return { format: 'training-studio.profile', version: 1, profile: { name, form, accent }, data }
+  return { format: 'training-studio.profile', version: training ? 2 : 1, profile: { name, form, accent }, data, ...(training ? { training } : {}) }
 }
 
 export function parseStudioBackup(text) {
@@ -178,7 +204,8 @@ export function parseStudioBackup(text) {
     if (['__proto__', 'prototype', 'constructor'].includes(key)) throw new Error('Choose a valid Training Studio backup.')
     return value
   })
-  if (backup?.format !== 'training-studio.profile' || backup.version !== 1 || !object(backup.data) ||
+  if (backup?.format !== 'training-studio.profile' || ![1, 2].includes(backup.version) || !object(backup.data) ||
+    (backup.version === 2 && (!object(backup.training) || !Array.isArray(backup.training.routines) || !Array.isArray(backup.training.workouts))) ||
     Object.entries(backup.data).some(([key, value]) => !backupKeys.includes(key) || !object(value))) throw new Error('Choose a Training Studio profile backup.')
   return backup
 }

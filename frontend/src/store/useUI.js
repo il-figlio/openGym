@@ -1,3 +1,4 @@
+import { studioStorageKey } from '../lib/studio.js'
 import { create } from 'zustand'
 import { uid } from '../lib/format.js'
 import { beep, chime, vibrate, alertBuzz } from '../lib/sound.js'
@@ -797,7 +798,7 @@ if (typeof document !== 'undefined') document.addEventListener('focusout', () =>
 // notification lives in the app's process and may be gone with it, so the end is booked again
 // there: the alarm has a fixed id and the new booking replaces the old one, it never adds a second.
 // A rest that ended meanwhile, or one left with no session running, is dropped.
-export const REST_KEY = 'gym_rest'
+export const REST_KEY = studioStorageKey('gym_rest')
 const restStore = () => { try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null } }
 // Written when the rest itself changes, not on each second's tick: a running rest comes back from
 // its `endsAt`, and its `left` (kept in the copy for older builds) is read only while paused. The
@@ -845,7 +846,7 @@ restoreRest()
 // as held to the end. The workout screen binds its own handler again (bindWork), and until it
 // does the time still lands on the set (ownerDone). Only the start, total and owner are kept:
 // the tick reads `endsAt`, so what it shows after the reload is what the clock says.
-export const WORK_KEY = 'gym_work'
+export const WORK_KEY = studioStorageKey('gym_work')
 const saveWork = wk => {
   const ls = restStore()
   if (!ls) return
