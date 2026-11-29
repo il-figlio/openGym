@@ -16,6 +16,7 @@ import { guardFocusZoom } from './lib/viewport-zoom.js'
 import { initBuildCaps } from './lib/channel.js'
 import { startNetLog } from './lib/net-log.js'
 import { applyDisplay } from './lib/display-prefs.js'
+import { STUDIO } from './lib/studio.js'
 
 // App.jsx restores per-route scroll itself; the browser's own attempt races it.
 // A script that dies before the app draws would otherwise leave the boot logo lifting forever.
@@ -25,7 +26,15 @@ handOverFromLaunchScreen()
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
 
 // The web build lets people pinch to zoom; on iOS a focused small field must not zoom the page.
-if (!MOBILE) guardFocusZoom()
+if (STUDIO) {
+  document.documentElement.dataset.studio = ''
+  for (const name of ['gesturestart', 'gesturechange']) {
+    document.addEventListener(name, e => e.preventDefault(), { passive: false })
+  }
+  document.addEventListener('touchmove', e => {
+    if (e.cancelable && e.touches.length > 1) e.preventDefault()
+  }, { passive: false })
+} else if (!MOBILE) guardFocusZoom()
 
 // Settings → Look & Home → Motion and Text size, before anything draws.
 applyDisplay()
@@ -53,9 +62,9 @@ startNativeKeyboard()
 registerDailyFormSource()
 
 // Not in the mobile build: the native shell already serves everything from disk.
-if (!MOBILE && 'serviceWorker' in navigator && location.protocol === 'https:') {
+if (!MOBILE && 'serviceWorker' in navigator && (location.protocol === 'https:' || STUDIO && isSecureContext)) {
   navigator.serviceWorker.register('sw.js').catch(() => {})
   // The plan's exercise media, kept by the worker for a workout opened without a network (#281).
   // It only fetches ahead while the page runs as the installed app; a tab keeps what it has shown.
-  import('./lib/media-prefetch.js').then(m => m.startMediaPrefetch(useStore)).catch(() => {})
+  if (!STUDIO) import('./lib/media-prefetch.js').then(m => m.startMediaPrefetch(useStore)).catch(() => {})
 }

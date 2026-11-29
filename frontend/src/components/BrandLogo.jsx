@@ -2,10 +2,15 @@
 // corners, brand green) and the lockup (mark, then "open" plus "Gym" in brand green). Brand colours,
 // not the accent: the accent is the user's, the logo is not. Never mirrored in RTL.
 
+import { STUDIO } from '../lib/studio.js'
+import { BODYBEAST, BODYBEAST_GOLD } from '../lib/bodybeast-brand.js'
+
 const RECTS = [[80, 242, 352, 28], [80, 199, 36, 114], [131, 169, 47, 174], [334, 169, 47, 174], [396, 199, 36, 114]]
 
 /** The mark alone, `height` px high (width follows, 352:174). `color` only for a one-colour use. */
 export function BrandMark({ height = 24, color = '#a3e635', className, style }) {
+  if (STUDIO) return <span className={('bodybeast-mark ' + (className || '')).trim()}
+    aria-hidden="true" style={{ width: height, height, backgroundColor: color === '#a3e635' ? BODYBEAST_GOLD : color, ...style }} />
   return (
     <svg className={className} viewBox="80 169 352 174" width={height * 352 / 174} height={height}
       fill={color} aria-hidden="true" focusable="false" style={{ flex: 'none', ...style }}>
@@ -19,6 +24,9 @@ export function BrandMark({ height = 24, color = '#a3e635', className, style }) 
  * 0.36× above the baseline (opengym-logo-dark.svg). "open" follows the theme (index.css .brand-lockup).
  */
 export default function BrandLogo({ size = 34, as: Tag = 'span', className = '', style }) {
+  if (STUDIO) return <Tag className={('brand-lockup bodybeast-lockup ' + className).trim()} dir="ltr" style={{ fontSize: size, ...style }}>
+    <BrandMark height={size} /><span>{BODYBEAST}</span>
+  </Tag>
   return (
     <Tag className={('brand-lockup ' + className).trim()} dir="ltr" style={{ fontSize: size, ...style }}>
       <svg className="brand-lockup-mark" viewBox="80 169 352 174" aria-hidden="true" focusable="false">

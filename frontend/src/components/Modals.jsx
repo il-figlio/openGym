@@ -47,7 +47,7 @@ const drainScrollRestore = close => {
 }
 
 // One bottom sheet (or centered dialog) with swipe-to-dismiss.
-function Sheet({ sheet }) {
+function Sheet({ sheet, covered }) {
   const closeSheet = useUI(s => s.closeSheet)   // not the whole store: an open sheet re-rendered on every rest tick
   const ref = useRef(null)
   // startY null = no gesture. axis stays null until the finger has travelled far enough to
@@ -135,10 +135,11 @@ function Sheet({ sheet }) {
   useEffect(() => {
     const el = box.current
     if (!el) return
-    const opener = document.activeElement
+    const current = document.activeElement
+    const opener = sheet.opener || current
     const title = el.querySelector('h1, h2, h3')?.textContent?.trim()
     if (title) el.setAttribute('aria-label', title)
-    if (!el.contains(opener)) { try { el.focus({ preventScroll: true }) } catch (e) { /* no focus here */ } }
+    if (!el.contains(current)) { try { el.focus({ preventScroll: true }) } catch (e) { /* no focus here */ } }
     return () => {
       const a = document.activeElement
       if (a && a !== document.body && !el.contains(a)) return   // something else took it meanwhile
@@ -146,22 +147,23 @@ function Sheet({ sheet }) {
     }
   }, [])
   const dialog = { role: 'dialog', 'aria-modal': 'true', tabIndex: -1 }
+  const layer = { inert: covered, 'aria-hidden': covered || undefined }
 
   const close = () => closeSheet(sheet.id)
   // Full screen, on black: a photo or video opened from a workout (WorkoutMedia.jsx). No
   // backdrop to tap, no drag to dismiss — the viewer has its own close button, and back closes
   // it like any sheet.
-  if (sheet.kind === 'viewer') return <div>{sheet.render(close)}</div>
+  if (sheet.kind === 'viewer') return <div {...layer}>{sheet.render(close)}</div>
   if (sheet.kind === 'center') {
     return (
-      <div>
+      <div {...layer}>
         <div className="mback" onClick={() => { if (!sheet.locked) close() }} />
         <div className={'center' + (sheet.wide ? ' wide' : '')} ref={box} {...dialog}>{sheet.render(close)}</div>
       </div>
     )
   }
   return (
-    <div>
+    <div {...layer}>
       <div className="mback" onClick={() => { if (!sheet.locked) close() }} />
       <div className="sheet" ref={el => { ref.current = el; box.current = el }} {...dialog} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
         onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseUp}>
@@ -309,7 +311,7 @@ export default function Modals() {
   if (!sheets.length) return null
   return (
     <div id="modal-root" className="open">
-      {sheets.map(s => <Sheet key={s.id} sheet={s} />)}
+      {sheets.map((sheet, index) => <Sheet key={sheet.id} sheet={sheet} covered={index < sheets.length - 1} />)}
     </div>
   )
 }

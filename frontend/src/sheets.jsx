@@ -25,6 +25,7 @@ import { nameIn, said } from './lib/a11y-name.js'
 import { nav, closeThenNav, navToWorkout } from './lib/nav.js'
 import { buildStarterPlan, starterPlanDays, starterPlanOptions, AWAY_PLANS } from './lib/starter.js'
 import OwnExerciseMedia from './components/OwnExerciseMedia.jsx'
+import { STUDIO, creditStudioWorkout } from './lib/studio.js'
 import Media, { Thumb } from './components/Media.jsx'
 import CustomMediaField from './components/CustomMediaField.jsx'
 import WorkoutMediaSection, { workoutMediaCount } from './components/WorkoutMedia.jsx'
@@ -4818,6 +4819,9 @@ function doFinishWorkout({ end: endAt, auto } = {}) {
     // (lib/rotation.js). A planner's queue is left alone: it completes and waits for its writer.
     refillAfter(s, w)
   })
+  if (STUDIO && !past && !auto && setsDoneActive(A) > 0 && setsDoneActive(A) === setUnitsTotal(A.entries)) {
+    creditStudioWorkout(w.id, w.name, w.d).then(points => { if (points) toast(`Earned ${points} Locker points`) })
+  }
   useStore.getState().autoBackupNow()
   useUI.getState().stopRest()
   // A hold still counting (a plank left unchecked, then Finish early) goes with the workout, as

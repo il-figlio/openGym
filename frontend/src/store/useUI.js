@@ -325,7 +325,8 @@ export const useUI = create((set, get) => ({
 
   openSheet(render, { kind = 'sheet', locked = false, wide = false } = {}) {
     const id = uid()
-    set(s => ({ sheets: [...s.sheets, { id, render, kind, locked, wide }] }))
+    const opener = globalThis.document?.activeElement
+    set(s => ({ sheets: [...s.sheets, { id, render, kind, locked, wide, opener }] }))
     const close = () => get().closeSheet(id)
     return { id, close, lock: v => set(s => ({ sheets: s.sheets.map(x => x.id === id ? { ...x, locked: v } : x) })) }
   },

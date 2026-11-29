@@ -1,11 +1,12 @@
 import { create } from 'zustand'
 import { unlink as unlinkNutrition } from '../lib/sister-nutrition.js'
 import { api, setRemoteAuth } from '../lib/api.js'
-import { localTZ } from '../lib/format.js'
+import { localTZ, todayISO } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
 import { registerCustom, healCustomEx } from '../lib/exercises.js'
 import { syncGymInventory } from '../lib/gym-inventory.js'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
+import { STUDIO, STUDIO_SEED } from '../lib/studio.js'
 import { rememberDefaultLang } from '../lib/default-lang.js'
 import { guestAllowed } from '../lib/guest.js'
 import { stateJson } from '../lib/state-json.js'
@@ -2240,7 +2241,25 @@ export const useStore = create((set, get) => {
       }
       // Demo build (GitHub Pages): no backend at all — seed once, stay in guest mode.
       if (DEMO) {
-        if (!localStorage.getItem(DEMO_SEEDED)) {
+        if (STUDIO) {
+          if (!localStorage.getItem(STUDIO_SEED)) {
+            try {
+              const { loadStudioProgram } = await import('../lib/studio-program.js')
+              const program = await loadStudioProgram()
+              const state = get().S
+              const existing = new Set([...state.routines, ...state.customEx].map(item => item.id))
+              const firstWorkout = program.routines[0]
+              const blank = !state.routines.length && !state.workouts.length
+              persist({ ...state,
+                routines: [...state.routines, ...program.routines.filter(r => !existing.has(r.id))],
+                customEx: [...state.customEx, ...program.customEx.filter(ex => !existing.has(ex.id))],
+                ...(blank ? { dayPlan: { ...state.dayPlan, [todayISO()]: firstWorkout.id }, weighIn: false,
+                  gifSize: 'mini', unit: 'lb', restSec: 0, checkIn: false, streakRuleAsk: false, showWeightCard: false } : {}),
+              }, false)
+              localStorage.setItem(STUDIO_SEED, '1')
+            } catch (error) { console.warn('Training Studio program could not be initialized.', error) }
+          }
+        } else if (!localStorage.getItem(DEMO_SEEDED)) {
           localStorage.setItem(DEMO_SEEDED, '1')
           await get().resetDemo()
         }

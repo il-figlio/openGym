@@ -36,13 +36,18 @@ import { groupRoutines, folderOpen, setFolderOpen, folderOf } from '../lib/routi
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
+import { STUDIO } from '../lib/studio.js'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
 // train). The last one you looked at comes back: a per-device convenience, never synced, so it
 // lives in this browser's storage and not in S.
 export const PLAN_VIEW_KEY = 'gym_plan_view'
 const readView = () => {
-  try { return localStorage.getItem(PLAN_VIEW_KEY) === 'routines' ? 'routines' : 'schedule' } catch { return 'schedule' }
+  const fallback = STUDIO ? 'routines' : 'schedule'
+  try {
+    const saved = localStorage.getItem(PLAN_VIEW_KEY)
+    return saved === 'routines' || saved === 'schedule' ? saved : fallback
+  } catch { return fallback }
 }
 
 /* Undo for Plan's two removals (v1.3.11). Both go through the store's normal update, so sync

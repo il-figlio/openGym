@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -6,6 +6,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { lazyAssets, stampSw } from './scripts/sw-stamp.mjs'
 import { mobileViewport } from './src/lib/viewport-zoom.js'
+import { BODYBEAST, BODYBEAST_GOLD } from './src/lib/bodybeast-brand.js'
 
 const backend = process.env.API_TARGET || 'http://127.0.0.1:3000'
 // The API refuses a state-changing request that a browser sent from anywhere other than its own
@@ -72,8 +73,17 @@ const swStamp = {
   closeBundle() {
     const html = join(outDir, 'index.html'), sw = join(outDir, 'sw.js')
     if (!existsSync(html) || !existsSync(sw)) return
-    const stamp = createHash('sha256').update(readFileSync(html)).digest('hex').slice(0, 10)
-    writeFileSync(sw, stampSw(readFileSync(sw, 'utf8'), { stamp, lazy }))
+    const hash = createHash('sha256').update(readFileSync(html)).update(readFileSync(sw))
+    const studio = process.env.VITE_STUDIO === '1' ? [
+      ...readdirSync(join(outDir, 'studio')).sort().map(name => './studio/' + name),
+      './bodybeast-192.png', './bodybeast-512.png', './bodybeast-manifest.json',
+    ] : []
+    for (const file of studio) hash.update(readFileSync(join(outDir, file)))
+    const stamp = hash.digest('hex').slice(0, 10)
+    let worker = stampSw(readFileSync(sw, 'utf8'), { stamp, lazy })
+    if (studio.length) worker = worker.replace('opengym-rt-', 'training-studio-gym-')
+      .replace("'__STUDIO_ASSETS__'", JSON.stringify(JSON.stringify(studio)))
+    writeFileSync(sw, worker)
   }
 }
 
@@ -86,6 +96,13 @@ const swStamp = {
 const flavor = {
   name: 'opengym-flavor',
   transformIndexHtml(html) {
+    if (process.env.VITE_STUDIO === '1') return mobileViewport(html)
+      .replaceAll('openGym', BODYBEAST)
+      .replace('Personal gym & body weight tracker', 'Workout plans, training logs, and character customization')
+      .replace('href="manifest.json"', 'href="bodybeast-manifest.json"')
+      .replaceAll('href="icon-180.png"', 'href="bodybeast-192.png"')
+      .replaceAll('#a3e635', BODYBEAST_GOLD)
+      .replace(/(<div id="boot" aria-hidden="true">)[\s\S]*?(<\/div>)/, '$1<img src="bodybeast-192.png" alt="" width="96" height="96">$2')
     if (process.env.VITE_MOBILE !== '1') return
     return { html: mobileViewport(html), tags: [{ tag: 'meta', attrs: { name: 'opengym-flavor', content: 'mobile' }, injectTo: 'head' }] }
   }

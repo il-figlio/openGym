@@ -5,6 +5,9 @@
    every deploy is a new worker with its own cache and the previous build's files are dropped on
    activate; the media cache (`MEDIA`) is kept across builds. */
 const CACHE = 'opengym-rt-__BUILD__'
+const STUDIO_ASSETS = '__STUDIO_ASSETS__'
+const studioFiles = (() => { try { return JSON.parse(STUDIO_ASSETS) } catch { return [] } })()
+const studioPaths = new Set(studioFiles.map(file => new URL(file, location.href).pathname))
 // Where the page leaves this browser's push device id (lib/push.js shareDeviceId) for the
 // pushsubscriptionchange handler below, which has no localStorage to read it from. Not a build
 // cache, so activate's sweep leaves it alone.
@@ -74,6 +77,7 @@ async function precache() {
     await c.put(u, r)
   }))
   await Promise.all(refs.filter(u => !code.includes(u)).map(u => c.add(u).catch(() => {})))
+  if (studioFiles.length) await c.addAll(studioFiles)
   // Best effort, like the icons: a chunk missing here is fetched when it is needed, as before, and
   // must not keep a working build from installing. Fetched by hand for the same redirect reason.
   await Promise.all(lazyAssets().filter(u => !code.includes(u)).map(async u => {
@@ -100,7 +104,8 @@ self.addEventListener('activate', e => {
     if (await c.match('index.html')) {
       // DEVICE_CACHE holds this browser's device id (the push re-register below needs it): not a
       // build, so an update never sweeps it.
-      const old = (await caches.keys()).filter(k => k !== CACHE && k !== MEDIA && k !== DEVICE_CACHE)
+      const old = (await caches.keys()).filter(k => k !== CACHE && (studioFiles.length
+        ? k.startsWith('training-studio-gym-') : k !== MEDIA && k !== DEVICE_CACHE))
       // A build from before MEDIA existed kept its media in its own cache: move it across first,
       // so the first update to this worker does not cost what the device already had offline.
       await Promise.all(old.map(k => adoptMedia(k).catch(() => {})))
@@ -268,6 +273,11 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== location.origin) return
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith(API)) return    // never cache auth/data
+
+  if (studioPaths.has(url.pathname)) {
+    e.respondWith(caches.open(CACHE).then(cache => cache.match(e.request, { ignoreSearch: true })).then(hit => hit || fetch(e.request)))
+    return
+  }
 
   if (isMediaPath(url.pathname)) {
     e.respondWith(media(e))

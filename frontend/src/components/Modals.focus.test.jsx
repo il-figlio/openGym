@@ -79,12 +79,17 @@ describe('a sheet as a dialog', () => {
   it('a second sheet opened from the first gives the focus back to the first one\'s button', async () => {
     opener.focus()
     await set([weighIn])
-    document.getElementById('save').focus()
-    const second = { id: 3, kind: 'sheet', render: () => <><h3>Sure?</h3><button id="yes">Yes</button></> }
+    const originalButton = document.getElementById('save')
+    originalButton.focus()
+    const second = { id: 3, kind: 'sheet', opener: originalButton, render: () => <><h3>Sure?</h3><button id="yes">Yes</button></> }
     await set([weighIn, second])
+    expect(dialogs()[0].parentElement.hasAttribute('inert')).toBe(true)
+    expect(dialogs()[0].parentElement.getAttribute('aria-hidden')).toBe('true')
+    expect(dialogs()[1].parentElement.hasAttribute('inert')).toBe(false)
     expect(document.activeElement).toBe(dialogs()[1])
     await set([weighIn])
-    expect(document.activeElement).toBe(document.getElementById('save'))
+    expect(dialogs()[0].parentElement.hasAttribute('inert')).toBe(false)
+    expect(document.activeElement).toBe(originalButton)
   })
 
   it('keeps Tab inside the sheet on top', async () => {

@@ -1,3 +1,9 @@
+# BodyBeast
+
+BodyBeast is a maintained fork of Duarte Santos’s openGym with procedural exercise previews, character customization, and training rewards. [BodyBeast build and usage guide](TRAINING-STUDIO.md) · [License](LICENSE) · [Upstream and third-party credits](NOTICE.md)
+
+## Upstream openGym
+
 <div align="center">
 
 <p>

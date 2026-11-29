@@ -1,0 +1,31 @@
+# BodyBeast
+
+BodyBeast is maintained on the `bodybeast` branch of `il-figlio/openGym`. It uses the OpenGym frontend by Duarte Santos at `e4a68a94c42a3c17cbd560d66ce2e46a7048ab99` with its own branding, programme, and procedural character tools. [Fork source](https://github.com/il-figlio/openGym/tree/bodybeast) · [Upstream base](https://github.com/DuarteSantos8/openGym/tree/e4a68a94c42a3c17cbd560d66ce2e46a7048ab99) · [License](LICENSE) · [Third-party notices](NOTICE.md)
+
+The first launch seeds 13 editable routines and puts one session on today’s calendar. The adapter preserves the order of the 399 programme prescriptions and uses OpenGym’s pyramid rows for consecutive sets of the same exercise. Timed per-side prescriptions display a row for each side. Rest values identified as unspecified or manual in the programme have no automatic countdown in the port. OpenGym keeps its own workout history and plan.
+
+The bundled data was adapted from a local 2019 exercise plan. It records exercise names, sets, rep and time targets, sides, and rests. BodyBeast is an independently maintained training tracker. BODi publishes the original Body Beast program and official workout materials. [BODi program overview](https://www.bodi.com/products/body-beast) · [Official workout materials](https://www.bodi.com/blog/workout-logs-and-schedules)
+
+Exercises from Training Studio play procedural demonstrations in OpenGym’s exercise sheet. React components render directly into canvases and use OpenGym’s sliders, buttons, and picker sheets. The Locker uses OpenGym’s cards, grouped rows, and theme tokens for the five character rigs, outfits, and accessory sets. Completing a workout credits the active Locker profile. The training rings read from OpenGym’s saved workouts. Upstream exercise clips and stills are excluded from this build.
+
+Open **Locker** from the character button on Home or from Settings → Personalization. **Match character color** applies the equipped character’s accent across BodyBeast. Turn it off to choose a separate app accent in Settings. Each character has a palette you can restore after trying other colors.
+
+**Import look** and **Export look** share a JSON preset for a character, accent, outfit, gear, and the theme preference. Looks use the built-in catalog, and importing a look leaves any gear you have yet to unlock locked.
+
+Open **Rewards** in the Locker to browse the gear collection. The catalog and the rotatable item reveal draw the same accessory mesh as the avatar, with the active outfit and accent. **On your avatar** frames the attachment and briefly highlights it. The first fully logged workout each day earns 20 points. Training on three distinct days in the same Monday-to-Sunday week earns another 30. Points can buy a chosen item or a 70-point accessory box. The box draws uniformly from unowned items and opens in a short procedural animation with a skip control and reduced-motion support. Direct redemption shows the price before purchase. Earlier gear unlocks carry over. [Accessory art and prompts](BODYBEAST-ART.md)
+
+Choose a gear slot in the Locker to equip an owned piece or preview a locked one at its redemption price. Rewards can show the full catalog, owned gear, or pieces you can redeem with your balance. Rotate the preview with a swipe, arrow keys, or the on-screen controls. Reset the angle to return to the item’s featured view.
+
+**Restore character backup** accepts original Training Studio backups. **Import workout history** copies the logged sets from those backups without adding duplicate workouts. The legacy app still holds its active session and calendar.
+
+## Build and preview
+
+With Node 22.13 or later, run from `frontend` in a checkout of the `bodybeast` branch:
+
+```sh
+npm ci
+npm run build:studio
+npm run preview -- --host 127.0.0.1 --port 61173
+```
+
+The build stages the checked-in programme data and character portraits from `frontend/studio-source` and writes the web build to `dist`. The renderer is an ES module under `frontend/src/lib/studio-engine` and is compiled with the OpenGym frontend. The Studio-specific service worker caches the build, programme and portraits on HTTPS and secure loopback.

@@ -1,0 +1,47 @@
+html[data-studio],html[data-studio] body { overscroll-behavior: none; }
+.bodybeast-mark { display: inline-block; flex: none; clip-path: polygon(0 9%, 28% 30%, 39% 30%, 50% 37%, 61% 30%, 72% 30%, 100% 9%, 93% 46%, 76% 58%, 69% 79%, 50% 94%, 31% 79%, 24% 58%, 7% 46%); }
+.bodybeast-lockup { display: inline-flex; align-items: center; gap: 0.27em; color: var(--label); }
+.studio-demo { margin-block: 12px; min-width: 0; }
+.studio-canvas { display: block; width: 100%; height: 100%; }
+.studio-canvas[hidden] { display: none; }
+.studio-motion-stage, .studio-character-stage { position: relative; overflow: hidden; border-radius: var(--r); background: var(--surface-2); }
+.studio-motion-stage { height: clamp(160px, 30vw, 250px); }
+.studio-motion-stage.compact { height: 150px; }
+.studio-motion-stage .studio-play { position: absolute; inset-inline-end: 8px; bottom: 8px; background: var(--surface); color: var(--acc-ink); }
+.studio-motion-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+.studio-motion-controls .sld, .studio-angle .sld { min-width: 0; }
+.studio-motion-options { margin: 6px 0 10px; }
+.studio-motion-options .seg { flex: 0 1 auto; }
+.studio-motion-note { margin: 6px 0; }
+.studio-motion-note:empty { display: none; }
+.studio-angle { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding-inline: 10px 4px; }
+.studio-locker-link { display: flex; align-items: center; gap: 6px; min-height: 44px; margin-inline-start: auto; padding: 4px 9px 4px 4px; border-radius: 22px; color: var(--acc-ink); background: var(--surface); font: inherit; font-size: var(--fs-footnote); font-weight: 650; }
+.studio-locker-link .studio-portrait { width: 30px; height: 30px; border-radius: 50%; }
+@media (max-width: 350px) { .studio-locker-link span:last-child { display: none; } .studio-locker-link { padding: 4px 7px; } }
+.studio-locker .hdr .row { gap: 12px; }
+.studio-character-card { padding: 10px; }
+.studio-character-stage { height: 215px; background: radial-gradient(ellipse at 50% 58%, var(--surface-2), var(--surface) 80%); background: radial-gradient(ellipse at 50% 58%, color-mix(in srgb, var(--surface-2) 84%, var(--character-accent)), var(--surface) 80%); }
+.studio-character-stage .studio-turn { position: absolute; inset-inline-end: 7px; bottom: 7px; width: auto; background: var(--surface-2); }
+.studio-character-fallback { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--label-2); }
+.studio-character-label { display: grid; gap: 2px; padding: 8px 6px 4px; }
+.studio-character-label strong { font-size: var(--fs-title3); }
+.studio-portrait { width: 42px; height: 44px; flex: none; border-radius: 8px; background-color: var(--surface-2); background-repeat: no-repeat; background-size: 500% auto; }
+.studio-accent-row { flex-wrap: wrap; }
+.studio-swatches { position: relative; display: flex; flex-wrap: wrap; gap: 5px; }
+.studio-swatches .swatch { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; color: #101112; }
+.studio-swatches .swatch[aria-pressed=true] { outline: 2px solid var(--label); outline-offset: 1px; }
+.studio-swatches .studio-custom-accent { position: relative; background: conic-gradient(#c5db70, #78d5c5, #bba4e3, #efb074, #c5db70); }
+.studio-custom-accent input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.studio-custom-accent:focus-within { outline: 2px solid var(--acc-ink); outline-offset: 2px; }
+.studio-name-save { margin-top: 9px; }
+.studio-rings h3 { margin: 0; }
+.studio-ring-body { display: grid; grid-template-columns: 78px 1fr; gap: 16px; align-items: center; margin-top: 12px; }
+.studio-ring-dial { position: relative; aspect-ratio: 1; }
+.studio-ring-dial i { position: absolute; inset: var(--inset, 0); border-radius: 50%; background: conic-gradient(var(--shade) var(--fill), #39393e 0); mask: radial-gradient(transparent calc(70.7% - 7px), #000 calc(70.7% - 6px)); }
+.studio-ring-dial i:nth-child(1) { --shade: var(--acc); }
+.studio-ring-dial i:nth-child(2) { --inset: 11px; --shade: #a7e336; }
+.studio-ring-dial i:nth-child(3) { --inset: 22px; --shade: #72dad6; }
+.studio-ring-body dl { margin: 0; }
+.studio-ring-body dl div { display: flex; justify-content: space-between; gap: 8px; }
+.studio-ring-body dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.studio-ring-body small { font-weight: 400; color: var(--label-2); }

@@ -3,6 +3,10 @@
 openGym — Copyright (C) 2026 Duarte Santos.
 openGym's own code is licensed under the **GNU AGPL v3.0** (see [LICENSE](LICENSE)).
 
+## BodyBeast fork
+
+The [`bodybeast` branch](https://github.com/il-figlio/openGym/tree/bodybeast) builds on [Duarte Santos's openGym](https://github.com/DuarteSantos8/openGym/tree/e4a68a94c42a3c17cbd560d66ce2e46a7048ab99). Its additions include the BodyBeast interface, procedural exercise and character graphics, the Locker, and training rewards. The fork's source code is available under the GNU AGPL v3.0. The BodyBeast web build uses procedural exercise demos and excludes the Gym visual still and clip library. [BodyBeast additions](TRAINING-STUDIO.md) · [Art provenance](BODYBEAST-ART.md)
+
 ## App store exception
 
 As an additional permission under section 7 of the AGPL v3.0, the copyright holder permits

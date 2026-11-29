@@ -1,0 +1,62 @@
+.studio-reward-heading { gap: 12px; }
+.studio-reward-shop .studio-balance { padding: 7px 11px; color: var(--bodybeast-gold); background: var(--surface-2); background: color-mix(in srgb, var(--bodybeast-gold) 14%, var(--surface)); font-variant-numeric: tabular-nums; text-transform: none; white-space: nowrap; }
+.studio-gear-art { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--r); background: var(--surface-2); }
+.studio-box-card { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px; }
+.studio-box-card h3 { margin: 0; }
+.studio-box-card p { margin: 5px 0 9px; }
+.studio-box-card .btn { width: auto; white-space: nowrap; }
+.studio-catalog-filters { padding: 8px 8px 0; }
+.studio-catalog-filters .seg { margin: 0; }
+.studio-catalog-filters .seg button { min-height: 44px; padding-inline: 4px; white-space: nowrap; }
+.studio-catalog-empty { margin: 0; padding: 24px 16px; text-align: center; }
+.studio-reward-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; }
+.studio-gear-card { display: grid; gap: 6px; min-width: 0; padding: 5px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--label); text-align: start; font: inherit; }
+.studio-gear-card:active { transform: scale(.98); }
+.studio-gear-card > span { display: grid; padding: 0 4px 5px; gap: 2px; }
+.studio-gear-card strong { font-size: var(--fs-subhead); font-weight: 650; }
+.studio-gear-card small { color: var(--label-2); font-size: var(--fs-footnote); }
+.studio-reward-sheet { text-align: center; }
+.studio-reward-sheet h3:focus { outline: none; }
+.studio-reward-sheet p { margin: 9px auto 12px; max-width: 34ch; }
+.studio-reward-hero { width: min(100%, 248px); margin: 10px auto; }
+.studio-reward-sheet .studio-gear-preview { aspect-ratio: 1; height: auto; }
+.studio-gear-rotation {
+  position: absolute;
+  inset: auto 4px 4px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.studio-gear-rotation button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--label);
+  background: var(--surface);
+  pointer-events: auto;
+}
+.studio-gear-rotation button:active { background: var(--surface-3); }
+.studio-gear-rotation button svg { width: 16px; height: 16px; }
+.studio-gear-card .studio-gear-model, .studio-reward-sheet .studio-gear-model {
+  background: radial-gradient(ellipse at 49% 44%, var(--surface-2), var(--surface) 82%);
+  background: radial-gradient(ellipse at 49% 44%, color-mix(in srgb, var(--surface-2) 78%, var(--gear-light)), var(--surface) 82%);
+}
+.studio-gear-views { width: min(100%, 248px); margin: 10px auto; }
+.studio-reward-sheet .studio-gear-views.seg button { min-height: 44px; padding-inline: 4px; color: var(--label); font-weight: 600; }
+.studio-gear-tier { display: inline-flex; padding: 3px 8px; border-radius: 5px; background: var(--surface-2); color: var(--label-2); font-size: var(--fs-footnote); font-weight: 650; }
+.studio-gear-tier[data-tier='training'] { color: var(--acc-ink); background: var(--surface-2); background: color-mix(in srgb, var(--acc) 16%, var(--surface)); }
+.studio-gear-tier[data-tier='signature'] { color: #f2c980; background: var(--surface-2); background: color-mix(in srgb, #f2c980 16%, var(--surface)); }
+.studio-gear-family { color: var(--label-2); font-size: var(--fs-footnote); }
+.studio-gear-family::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; vertical-align: .125em; border-radius: 50%; background: var(--gear-family-accent); }
+.studio-reward-sheet .studio-gear-meta { max-width: none; margin-block: 10px 4px; }
+.studio-reward-sheet .studio-gear-description { margin-top: 6px; }
+.studio-reward-sheet.revealed .studio-gear-preview { animation: studio-unbox .44s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes studio-unbox { from { opacity: .55; transform: scale(.92) translateY(4px); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .studio-reward-sheet.revealed .studio-gear-preview { animation: none; } }
+@media (max-width: 340px) {
+  .studio-box-card { grid-template-columns: 78px minmax(0, 1fr); }
+  .studio-box-card .btn.sm { font-size: var(--fs-footnote); padding-inline: 9px; }
+}

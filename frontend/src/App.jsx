@@ -1,5 +1,9 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { DEMO } from './lib/demo.js'
+import { STUDIO, noStudioAccent, noStudioProfileSubscription, studioAppAccent, subscribeStudioProfile } from './lib/studio.js'
+import { BODYBEAST_GOLD } from './lib/bodybeast-brand.js'
+import { StudioLocker } from './components/StudioAssets.jsx'
+import StudioRewards from './components/StudioRewards.jsx'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
 import { offlineBuild } from './lib/build-caps.js'
 import { hideBoot } from './lib/boot.js'
@@ -213,7 +217,9 @@ function Shell() {
   // A preset key, or the user's own colour as '#rrggbb' (lib/accent.js), already checked. A
   // seasonal theme's colours stand in for it while that theme shows, and only when chosen
   // (Settings → Look & Home → Seasonal themes); the saved accent itself is never touched.
-  const accent = seasonAccent(S) || accentValue(S)
+  const characterAccent = useSyncExternalStore(STUDIO ? subscribeStudioProfile : noStudioProfileSubscription, STUDIO ? studioAppAccent : noStudioAccent)
+  const manualAccent = accentValue(S)
+  const accent = characterAccent || seasonAccent(S) || (STUDIO && manualAccent === 'brand' ? BODYBEAST_GOLD : manualAccent)
   useEffect(() => { applyPrefs(S.theme, accent) }, [S.theme, accent])
   // Settings → Icons: openGym's own or the emoji (components/Glyph.jsx, index.css .glyph).
   useEffect(() => { document.documentElement.dataset.icons = S.icons === 'emoji' ? 'emoji' : 'opengym' }, [S.icons])
@@ -383,7 +389,7 @@ function Shell() {
   useNfcTagLinks(setupDone)
   // A friend's routine link (components/RoutineShare.jsx): the same wait for the setup.
   useRoutineLinks(setupDone)
-  useTourOffer(setupDone, loadTour)
+  useTourOffer(setupDone && !STUDIO, loadTour)
   // The boot screen in index.html covers the start; it goes once there is something to show.
   useEffect(() => { if (ready || authed) hideBoot() }, [ready, authed])
   if (!ready && !authed) return (
@@ -397,6 +403,8 @@ function Shell() {
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
       <Route path="/home" element={<Home />} />
+      {STUDIO && <Route path="/locker" element={<StudioLocker />} />}
+      {STUDIO && <Route path="/locker/rewards" element={<StudioRewards />} />}
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
           route falls through to the catch-all redirect below. The data stays where it is. */}
       {isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}

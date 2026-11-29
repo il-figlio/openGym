@@ -52,6 +52,8 @@ import { t, tn, LANGS, INSTR_LANGS, EXERCISE_NAME_LANGS, baseLang, dateLocale } 
 import { nameIn, said } from '../lib/a11y-name.js'
 import { effectiveLang } from '../lib/default-lang.js'
 import { DEMO, REPO } from '../lib/demo.js'
+import { STUDIO, noStudioAccent, noStudioProfileSubscription, studioAppAccent, subscribeStudioProfile } from '../lib/studio.js'
+import { BODYBEAST, BODYBEAST_GOLD, BODYBEAST_SOURCE } from '../lib/bodybeast-brand.js'
 import { MOBILE, isAndroid, shareExport, shareExportBlob, syncReminder } from '../lib/mobile.js'
 import { NUDGE_COPY, NUDGE_TONES, toneOf } from '../lib/nudge.js'
 import { referencedFiles } from '../lib/media-refs.js'
@@ -168,6 +170,7 @@ const standalone = () => {
 const APPLE_UA = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
 
 export default function Settings({ page = null, find = null, via = null, entryKey = null }) {
+  const characterAccent = useSyncExternalStore(STUDIO ? subscribeStudioProfile : noStudioProfileSubscription, STUDIO ? studioAppAccent : noStudioAccent)
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
@@ -503,7 +506,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     plan: () => (mode === 'rotation' ? t('Rotation') : t('Fixed Week')) + ' · ' + shortWeekday(weekStartOf(S) === SUNDAY ? 0 : 1),
     units: () => (S.unit || 'kg') + ' · ' + (LANGS[lang] || lang),
     equipment: () => (S.equipFilterOn && activeProfile ? activeProfile.name : activeEquipment(S)?.name || t('Everything')),
-    look: () => themeLabel + ' · ' + accentLabel(S),
+    look: () => themeLabel + ' · ' + (characterAccent ? 'Character color' : accentLabel(S)),
     modules: () => { const p = presetOf(S); return p === 'custom' ? t('Custom') : presetCopy()[p][0] },
     coach: () => (coachLocal?.mode === 'server' ? t('Your server') : coachLocal?.mode === 'byok' ? t('Your API key') : t('Off')),
     data: () => '',
@@ -1080,18 +1083,20 @@ export default function Settings({ page = null, find = null, via = null, entryKe
             onChange={v => update(s => { s.theme = v })}
           />
         </Row>
-        <div className="lrow" style={{ flexWrap: 'wrap', rowGap: 12, paddingBottom: 14 }}>
+        {STUDIO && <Row icon="personCircle" iconTint="var(--acc)" title="Character theme" value={characterAccent ? 'Matched' : 'Separate'}
+          accessory="chevron" onClick={() => nav('/locker')} />}
+        {!characterAccent && <div className="lrow" style={{ flexWrap: 'wrap', rowGap: 12, paddingBottom: 14 }}>
           <span className="lrow-i" style={{ '--tint': 'var(--purple)' }}><Icon name="palette" /></span>
           <span className="lrow-m"><span className="lrow-t">{t('Accent color')}</span></span>
           <span className="lrow-v">{accentLabel(S)}</span>
           <AccentSwatches S={S} update={update} />
-        </div>
+        </div>}
         {/* The little pictures in the app (the streak flame, medals, freezes, the advent calendar):
             openGym's own icons by default, which follow the accent and the theme, or the phone's
             emoji for those who like them (components/Glyph.jsx). Synced like the theme. */}
         <Row icon="sparkles" iconTint="var(--orange)" title={t('Icons')} subtitle={t('The flame, the medals and friends.')}>
           <Segmented className="seg-inline"
-            options={[{ value: 'opengym', label: 'openGym' }, { value: 'emoji', label: t('Emoji') }]}
+            options={[{ value: 'opengym', label: STUDIO ? BODYBEAST : 'openGym' }, { value: 'emoji', label: t('Emoji') }]}
             value={S.icons === 'emoji' ? 'emoji' : 'opengym'}
             onChange={v => update(s => { if (v === 'emoji') s.icons = 'emoji'; else delete s.icons })} />
         </Row>
@@ -1274,7 +1279,16 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         onChange={ev => { const f = ev.target.files[0]; if (f) importFromApp(f); ev.target.value = '' }} />
     </>,
 
-    about: () => <>
+    about: () => STUDIO ? <>
+      <Section title={BODYBEAST}>
+        <Row icon="info" iconTint="var(--acc)" title={t('Version')} value={'v' + __APP_VERSION__} />
+        <Row icon="download" title="Install BodyBeast" subtitle="Use your browser’s Add to Home Screen or Install option." />
+        <Row icon="doc" title="BodyBeast source and license" subtitle="Source code, credits, and the GNU AGPL license."
+          accessory="chevron" onClick={() => window.open(BODYBEAST_SOURCE, '_blank', 'noopener')} />
+        <Row icon="link" title="Upstream openGym" subtitle="The original project by Duarte Santos."
+          accessory="chevron" onClick={() => window.open(REPO, '_blank', 'noopener')} />
+      </Section>
+    </> : <>
       {/* Updates. On Android the row is always there: it checks on demand and installs when a
           release is newer (checksum verified, see onUpdateRowClick). On the web the app updates
           with its server, so the row points at the APK for the phone instead. iOS and the Google
@@ -1376,7 +1390,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
       {/* account (demo and mobile builds have nothing to sign in to) */}
       {/* A local-only phone has no account to hand another device a code for (#551). */}
-      {!(MOBILE && user) && <Section title={MOBILE ? t('Your data') : DEMO ? t('Demo') : t('Account')}
+      {!(MOBILE && user) && <Section title={MOBILE || STUDIO ? t('Your data') : DEMO ? t('Demo') : t('Account')}
         footer={MOBILE ? (offline ? t('This is openGym Offline: Android doesn’t even let it on the internet. Want sync? The normal openGym app can do that, next to this one.') : t('Signing in on your computer too needs your own server. Connect this phone to it, and Add another device then gives the computer a code.')) : null}>
         {MOBILE ? <>
           <Row icon="lock" iconTint="var(--acc)" title={t('All data stays on this phone')} subtitle={t('No account, no cloud. Back it up anytime in Data & backup.')} />
@@ -1384,6 +1398,9 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           {!offline && <Row icon="cloud" iconTint="var(--indigo)" title={t('Connect to my server')} subtitle={t('Sync this device to your own self-hosted openGym instead.')} accessory="chevron"
             onClick={connectServer} />}
           <KeptChangesRows />
+        </> : STUDIO ? <>
+          <Row icon="lock" iconTint="var(--acc)" title={BODYBEAST} subtitle="Workout data is stored in this browser." />
+          <Row icon="personCircle" iconTint="var(--acc)" title="Character locker" accessory="chevron" onClick={() => nav('/locker')} />
         </> : DEMO ? <>
           <Row icon="info" iconTint="var(--acc)" title={t('You’re in the demo')} subtitle={t('Example data, stored only in this browser. Go wild and change anything you like.')} />
           <Row icon="reset" iconTint="var(--blue)" title={t('Reset demo data')} accessory="chevron"
@@ -1466,7 +1483,8 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
   const set = v => { lastQuery = { q: v, key }; setQ(v) }
   const hits = q.trim() ? searchSettings(q, ctx) : null
   // The account card: who this is, and the one line that matters about it.
-  const acct = DEMO ? { title: t('Demo'), sub: t('Example data, only in this browser.') }
+  const acct = STUDIO ? { title: 'Your data', sub: 'Stored in this browser.' }
+    : DEMO ? { title: t('Demo'), sub: t('Example data, only in this browser.') }
     : user ? {
       title: user.name || t('Account'),
       sub: sync && sync.status && sync.status !== 'ok' ? t('Sync needs a look') : MOBILE ? t('Synced with your server') : t('Account, devices and sync'),
@@ -1503,6 +1521,9 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
           <Icon name="chevronRight" className="lrow-c" />
         </button>
       </Section>
+      {STUDIO && <Section title="Personalization">
+        <Row icon="personCircle" iconTint="var(--acc)" title="Locker" subtitle="Character, gear, looks, and app theme." accessory="chevron" onClick={() => nav('/locker')} />
+      </Section>}
       {ROOT_GROUPS.map(g => ({ ...g, ids: g.ids.filter(id => onRoot(id, ctx)) })).filter(g => g.ids.length).map(g => (
         <Section key={g.ids[0]} title={g.title && t(g.title)}>
           {g.ids.map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint} title={t(PAGES[id].title)}
@@ -1518,7 +1539,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
             accessory="chevron" onClick={() => nav('/assistants')} className="sp-root-row" />}
         </Section>
       ))}
-      <div className="dim small sp-version">openGym v{__APP_VERSION__}</div>
+      <div className="dim small sp-version">{STUDIO ? BODYBEAST : 'openGym'} v{__APP_VERSION__}</div>
     </>}
   </div>
 }
@@ -1922,7 +1943,7 @@ function AccentSwatches({ S, update }) {
     <div className="swatches" style={{ flexBasis: '100%', paddingInlineStart: 41 }}>
       {Object.entries(ACCENTS).map(([k, c]) => (
         <button key={k} className={'swatch' + (key === k ? ' on' : '')}
-          style={{ background: c }} onClick={() => pickPreset(k)} aria-label={t(ACCENT_NAMES[k] || k)} />
+          style={{ background: STUDIO && k === 'brand' ? BODYBEAST_GOLD : c }} onClick={() => pickPreset(k)} aria-label={STUDIO && k === 'brand' ? 'BodyBeast gold' : t(ACCENT_NAMES[k] || k)} />
       ))}
       {!hasInput
         ? <button className="swatch swatch-own" style={{ background: own }} onClick={() => pickOwn(own)} aria-label={ownLabel} />
