@@ -12,18 +12,39 @@ const source = readFileSync(fileURLToPath(new URL('../../public/sw.js', import.m
 const shell = '<html><head><script src="./assets/index-new.js"></script></head></html>'
 
 function install(sw, fetchImpl) {
+  const { listeners, caches } = loadWorker(sw, fetchImpl)
+  let done
+  listeners.install({ waitUntil: p => { done = p } })
+  return done.then(() => [...caches.values()][0])
+}
+
+function loadWorker(sw, fetchImpl, tabs = []) {
   const listeners = {}
   const caches = new Map()
-  const open = async n => { if (!caches.has(n)) caches.set(n, new Map()); const m = caches.get(n); return { put: async (k, v) => { m.set(String(k), v) }, add: async () => {}, addAll: async () => {}, match: async k => m.get(String(k)), keys: async () => [...m.keys()] } }
+  const open = async name => {
+    if (!caches.has(name)) caches.set(name, new Map())
+    const entries = caches.get(name)
+    return {
+      put: async (key, value) => entries.set(String(key), value),
+      add: async () => {},
+      addAll: async () => {},
+      match: async key => entries.get(String(key)),
+      keys: async () => [...entries.keys()],
+      delete: async key => entries.delete(String(key)),
+    }
+  }
   const context = {
-    self: { addEventListener: (t, f) => { listeners[t] = f }, skipWaiting: () => {}, clients: { claim: async () => {} }, registration: {} },
+    self: {
+      addEventListener: (t, f) => { listeners[t] = f },
+      skipWaiting: () => {},
+      clients: { claim: async () => {}, matchAll: async () => tabs },
+      registration: { scope: 'https://gym.example/' },
+    },
     caches: { open, keys: async () => [...caches.keys()], delete: async n => caches.delete(n), match: async () => undefined },
     fetch: fetchImpl, location: { origin: 'https://gym.example', href: 'https://gym.example/sw.js' }, URL, setTimeout, clearTimeout, console, Response,
   }
   vm.runInNewContext(sw, context)
-  let done
-  listeners.install({ waitUntil: p => { done = p } })
-  return done.then(() => [...caches.values()][0])
+  return { listeners, caches }
 }
 
 const ok = body => ({ ok: true, status: 200, redirected: false, text: async () => body })
@@ -64,6 +85,27 @@ describe('the worker keeps the on-demand code too', () => {
     })
     expect(asked).toEqual(['./', './assets/index-new.js'])
     expect(await cache.get('index.html').text()).toBe(shell)
+  })
+
+  it('reopens stale Studio documents once and leaves workout and legacy tabs alone', async () => {
+    const base = 'https://gym.example/'
+    const moved = []
+    const tabs = ['#profile', '#/plan/cycles', '#session', '#/workout', 'legacy/#profile'].map(path => ({
+      url: base + path, navigate: async url => { moved.push(url) },
+    }))
+    const worker = stampSw(source, { stamp: 'test' }).replace("'__STUDIO_ASSETS__'", JSON.stringify(JSON.stringify(['./studio/program.json'])))
+    const { listeners, caches } = loadWorker(worker, async u => ok(u === './' ? shell : ''), tabs)
+    const previous = new Map([[base, 'old document'], [base + 'program.js', 'old asset']])
+    const archive = new Map([[base + 'legacy/', 'archived document']])
+    caches.set('training-studio-shell-original', previous)
+    caches.set('training-studio-legacy-shell-archive', archive)
+    const fire = type => new Promise(resolve => listeners[type]({ waitUntil: resolve }))
+    await fire('install')
+    await fire('activate')
+    await fire('activate')
+    expect(moved).toEqual([base + '?bodybeast-upgrade=1#/locker', base + '?bodybeast-upgrade=1#/plan/cycles'])
+    expect([...previous]).toEqual([[base + 'program.js', 'old asset']])
+    expect([...archive]).toEqual([[base + 'legacy/', 'archived document']])
   })
 
   it('the build lists code and styles, not the language packs (but the English steps)', () => {

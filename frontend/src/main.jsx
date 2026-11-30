@@ -27,6 +27,11 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
 
 // The web build lets people pinch to zoom; on iOS a focused small field must not zoom the page.
 if (STUDIO) {
+  const url = new URL(location.href)
+  if (url.searchParams.has('bodybeast-upgrade')) {
+    url.searchParams.delete('bodybeast-upgrade')
+    history.replaceState(history.state, '', url)
+  }
   document.documentElement.dataset.studio = ''
   for (const name of ['gesturestart', 'gesturechange']) {
     document.addEventListener(name, e => e.preventDefault(), { passive: false })

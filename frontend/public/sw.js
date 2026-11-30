@@ -94,6 +94,32 @@ async function precache() {
 self.addEventListener('install', e => {
   e.waitUntil(precache().then(() => self.skipWaiting()))
 })
+
+async function finishStudioCutover() {
+  const root = new URL('./', self.registration.scope)
+  let legacyRoot = false
+  for (const name of await caches.keys()) {
+    if (!name.startsWith('training-studio-shell-')) continue
+    const legacy = await caches.open(name)
+    // Other legacy assets stay available and the archived app has a separate cache and scope.
+    if (await legacy.delete(root.href)) legacyRoot = true
+  }
+  if (!legacyRoot) return
+
+  // The retiring worker served its old page cache-first. Claiming that tab changes its
+  // controller but leaves the old document on screen. Reopen it once after the handoff.
+  const routes = { '#plan': '#/plan', '#profile': '#/locker', '#progress': '#/stats', '#library': '#/library' }
+  for (const tab of await self.clients.matchAll({ type: 'window' })) {
+    const url = new URL(tab.url)
+    if (url.pathname !== root.pathname || url.hash === '#session' || url.hash === '#/workout') continue
+    if (!url.hash.startsWith('#/')) url.hash = routes[url.hash] || ''
+    // Changing the query forces a document navigation even when the old tab used a hash.
+    url.searchParams.set('bodybeast-upgrade', '1')
+    // Let activation finish before the new document's fetch reaches this worker.
+    tab.navigate(url.href).catch(() => {})
+  }
+}
+
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     // The previous build's files are what a reopen without a network comes back from, so they go
@@ -101,7 +127,8 @@ self.addEventListener('activate', e => {
     // shell used to take them anyway, and the app opened on the browser's error page until the
     // next load with a network.
     const c = await caches.open(CACHE)
-    if (await c.match('index.html')) {
+    const hasShell = await c.match('index.html')
+    if (hasShell) {
       // DEVICE_CACHE holds this browser's device id (the push re-register below needs it): not a
       // build, so an update never sweeps it.
       const old = (await caches.keys()).filter(k => k !== CACHE && (studioFiles.length
@@ -113,6 +140,7 @@ self.addEventListener('activate', e => {
       await trimMedia().catch(() => {})
     }
     await self.clients.claim()
+    if (studioFiles.length && hasShell) await finishStudioCutover().catch(() => {})
   })())
 })
 
