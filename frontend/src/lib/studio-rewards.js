@@ -7,7 +7,7 @@ export const BOX_PRICE = 70
 // unlocks are recognized on profiles that reached them before points were introduced.
 export const STUDIO_GEAR = [
   { id: 'beacon-crown', slot: 'head', inspiredBy: 'explorer', name: 'Beacon crown', price: 0, description: 'A faceted signal crystal on a light headset mast.' },
-  { id: 'halo-arc', slot: 'head', inspiredBy: 'revenant', name: 'Halo arc', price: 60, legacyAt: 3, description: 'A thin energy arc with an open center that frames your character’s head.' },
+  { id: 'halo-arc', slot: 'head', inspiredBy: null, name: 'Halo arc', price: 60, legacyAt: 3, description: 'A thin amethyst energy arc with an open center that frames your character’s head.' },
   { id: 'rift-visor', slot: 'head', inspiredBy: 'revenant', name: 'Rift visor', price: 70, description: 'An angular obsidian brow guard with two amethyst accents.' },
   { id: 'field-shields', slot: 'shoulders', inspiredBy: 'warden', name: 'Field shields', price: 0, description: 'Compact shoulder shells with softened edges and a muted metal rim.' },
   { id: 'prism-pauldrons', slot: 'shoulders', inspiredBy: 'tidal', name: 'Prism pauldrons', price: 100, legacyAt: 5, description: 'Cyan crystal fins seated in angular shoulder shells.' },
@@ -18,6 +18,18 @@ export const STUDIO_GEAR = [
   { id: 'signal-pack', slot: 'back', inspiredBy: 'explorer', name: 'Signal pack', price: 0, description: 'A shallow slate pack with a fog-gray shell and a glacier-blue signal bar.' },
   { id: 'comet-vanes', slot: 'back', inspiredBy: 'tidal', name: 'Comet vanes', price: 120, legacyAt: 8, description: 'A pair of translucent, tapered teal fins.' },
   { id: 'lunar-fins', slot: 'back', inspiredBy: 'revenant', name: 'Lunar fins', price: 110, description: 'Shallow silver crescent fins with violet light channels.' },
+  { id: 'flight-shells', slot: 'shoulders', inspiredBy: 'explorer', name: 'Flight shells', price: 80, description: 'Ivory ceramic panels with slate hinges and a glacier-blue seam.' },
+  { id: 'glacier-wraps', slot: 'wrists', inspiredBy: 'explorer', name: 'Glacier wraps', price: 40, description: 'Blue woven wrist wraps with a low-profile ceramic clasp.' },
+  { id: 'fern-circlet', slot: 'head', inspiredBy: 'warden', name: 'Fern circlet', price: 70, description: 'A slim bronze brow band with a crown of carved fern leaves.' },
+  { id: 'barkplate', slot: 'back', inspiredBy: 'warden', name: 'Barkplate', price: 100, description: 'Overlapping bark panels shaped into a compact, leaf-like back shell.' },
+  { id: 'suncrest', slot: 'head', inspiredBy: 'paladin', name: 'Suncrest', price: 90, description: 'A copper brow crest with a small amber sun at its center.' },
+  { id: 'solar-collar', slot: 'back', inspiredBy: 'paladin', name: 'Solar collar', price: 110, description: 'A low, sunburst-shaped plate with brushed copper ribs and gold trim.' },
+  { id: 'abyss-lens', slot: 'head', inspiredBy: 'tidal', name: 'Abyss lens', price: 90, description: 'A graphite brow frame with a faceted teal depth lens.' },
+  { id: 'veil-guards', slot: 'shoulders', inspiredBy: 'revenant', name: 'Veil guards', price: 80, description: 'Layered plum shoulder guards with silver fittings and amethyst inlays.' },
+  { id: 'eclipse-clasps', slot: 'wrists', inspiredBy: 'revenant', name: 'Eclipse clasps', price: 70, description: 'Obsidian forearm clasps with pale crescent inlays.' },
+  { id: 'spotter-pads', slot: 'shoulders', inspiredBy: null, name: 'Spotter pads', price: 60, description: 'Low-profile graphite pads with textured rubber and contrast stitching.' },
+  { id: 'tempo-wraps', slot: 'wrists', inspiredBy: null, name: 'Tempo wraps', price: 20, description: 'Charcoal training wraps with bright woven timing marks.' },
+  { id: 'training-pack', slot: 'back', inspiredBy: null, name: 'Training pack', price: 60, description: 'A compact training pouch with ribbed panels and a warm metal latch.' },
 ]
 export const STUDIO_SLOTS = { head: 'Head', shoulders: 'Shoulders', wrists: 'Wrists', back: 'Back' }
 
@@ -31,7 +43,8 @@ export function rewardState(avatar = {}) {
     points: number(rewards?.points),
     days: strings(rewards?.days),
     bonusWeeks: strings(rewards?.bonusWeeks),
-    owned: strings(rewards?.owned).filter(id => byId.has(id)),
+    // Older open tabs can overwrite rewards with a list filtered to the old catalog.
+    owned: [...new Set([...strings(rewards?.owned), ...strings(avatar.catalogOwned)])],
     legacyCompletions: rewards ? number(rewards.legacyCompletions) : number(avatar.completions),
   }
 }
@@ -46,7 +59,7 @@ export function gearAvailable(slot, name, avatar) {
   return Boolean(item && ownsGear(rewardState(avatar), item))
 }
 
-export const boxPool = rewards => STUDIO_GEAR.filter(item => !ownsGear(rewards, item))
+export const boxPool = rewards => STUDIO_GEAR.filter(item => item.price >= BOX_PRICE && !ownsGear(rewards, item))
 
 function mondayOf(day) {
   const date = typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(day + 'T00:00:00Z') : null

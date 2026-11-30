@@ -89,7 +89,10 @@ export function subscribeStudioProfile(onChange) {
 function notifyProfile() { window.dispatchEvent(new Event(studioProfileEvent)) }
 
 export function updateStudioAvatar(patch) {
-  localStorage.setItem(studioAvatarKey(), JSON.stringify({ completions: 0, ...studioAvatar(), ...patch }))
+  const avatar = { completions: 0, ...studioAvatar(), ...patch }
+  // Pre-v1 clients spread the avatar but filter the nested reward inventory on a wallet write.
+  if (patch.rewards) avatar.catalogOwned = rewardState(avatar).owned
+  localStorage.setItem(studioAvatarKey(), JSON.stringify(avatar))
   notifyProfile()
 }
 

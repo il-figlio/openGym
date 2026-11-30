@@ -5,10 +5,11 @@ import { useUI } from '../store/useUI.js'
 import { isoOf } from '../lib/format.js'
 import { setsDone } from '../lib/history.js'
 import { t } from '../lib/i18n.js'
-import { applyStudioAppearance, createStudioProfile, parseStudioBackup, selectStudioProfile, setStudioGear, studioAsset, studioAvatar, studioProfile, studioProfileBackup,
-  updateStudioAvatar, updateStudioProfile } from '../lib/studio.js'
+import { applyStudioAppearance, createStudioProfile, parseStudioBackup, selectStudioProfile, setStudioGear, studioAsset, studioProfile, studioProfileBackup,
+  updateStudioAvatar, updateStudioProfile, withStudioWallet } from '../lib/studio.js'
 import { bindTurntable, forms, render } from '../lib/studio-engine/avatar3d.js'
-import { characterPalettes, outfitAvailable, outfits, prepareStudioLook, useStudioProfile } from './use-studio-profile.js'
+import { addStudioSavedLook, characterPalettes, editStudioSavedLook, makeStudioLook, MAX_LOOK_NAME, MAX_SAVED_LOOKS,
+  outfitAvailable, outfits, prepareStudioLook, readStudioSavedLooks, studioAppearance, useStudioProfile } from './use-studio-profile.js'
 import { ownsGear, STUDIO_GEAR, STUDIO_SLOTS } from '../lib/studio-rewards.js'
 import { openRewardDetail, RewardShopEntry } from './StudioRewards.jsx'
 import { Button, Row, Section, SelectRow, Switch, TextField } from './ui.jsx'
@@ -117,19 +118,87 @@ function AccessoryPicker({ slot, close }) {
   </>
 }
 
-function NameSheet({ initial, title, onSave, close }) {
+function NameSheet({ initial, title, onSave, close, fieldLabel = 'Profile name', maxLength = 48 }) {
   const [name, setName] = useState(initial)
   const [error, setError] = useState('')
-  return <form onSubmit={event => {
+  const [saving, setSaving] = useState(false)
+  return <form onSubmit={async event => {
     event.preventDefault()
-    try { onSave(name); close() }
-    catch (issue) { setError(issue.message) }
+    if (saving) return
+    setSaving(true)
+    try { await onSave(name); close() }
+    catch (issue) { setError(issue.message); setSaving(false) }
   }}>
     <h3>{title}</h3>
-    <TextField aria-label="Profile name" value={name} onChange={event => setName(event.target.value)} required maxLength={48} />
-    {error && <p role="status" className="small">{error}</p>}
-    <Button className="studio-name-save" type="submit" variant="primary">{t('Save')}</Button>
+    <TextField aria-label={fieldLabel} value={name} onChange={event => { setName(event.target.value); setError('') }} required maxLength={maxLength} disabled={saving} />
+    {error && <p role="alert" className="small">{error}</p>}
+    <Button className="studio-name-save" type="submit" variant="primary" disabled={saving}>{t('Save')}</Button>
   </form>
+}
+
+function writeSavedLooks(transform) {
+  return withStudioWallet(avatar => updateStudioAvatar({ savedLooks: transform(avatar) }))
+}
+
+function DeleteLookSheet({ name, onDelete, close }) {
+  const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  return <>
+    <h3>Delete saved look?</h3>
+    <p className="studio-look-name">{name}</p>
+    {error && <p role="alert" className="small">{error}</p>}
+    <div className="studio-look-actions">
+      <Button type="button" onClick={close} disabled={deleting}>{t('Cancel')}</Button>
+      <Button type="button" variant="danger" disabled={deleting} onClick={async () => {
+        setDeleting(true)
+        try { await onDelete() }
+        catch (issue) { setError(issue.message); setDeleting(false) }
+      }}>Delete look</Button>
+    </div>
+  </>
+}
+
+function SavedLookSheet({ id, close, applyLook, announce, focusSaveLook }) {
+  const { avatar } = useStudioProfile()
+  const entry = readStudioSavedLooks(avatar).find(look => look.id === id)
+  const [error, setError] = useState('')
+  const [applying, setApplying] = useState(false)
+  if (!entry) return <>
+    <h3>Saved look</h3>
+    <p>This saved look is no longer available.</p>
+    <Button type="button" onClick={close}>{t('Close')}</Button>
+  </>
+  return <>
+    <h3>Saved look</h3>
+    <p className="studio-look-name">{entry.name}</p>
+    {error && <p role="alert" className="small">{error}</p>}
+    <div className="studio-look-actions">
+      <Button type="button" variant="primary" disabled={applying} onClick={async () => {
+        setApplying(true)
+        try {
+          await applyLook(avatar => {
+            const current = readStudioSavedLooks(avatar).find(look => look.id === id)
+            if (!current) throw new Error('This saved look is no longer available.')
+            return current.look
+          })
+          close()
+        } catch (issue) { setError(issue.message); setApplying(false) }
+      }}>Apply look</Button>
+      <Button type="button" icon="pencil" disabled={applying} onClick={() => useUI.getState().openSheet(dismiss =>
+        <NameSheet initial={entry.name} title="Rename look" fieldLabel="Look name" maxLength={MAX_LOOK_NAME} close={dismiss} onSave={async name => {
+          await writeSavedLooks(avatar => editStudioSavedLook(avatar, id, name))
+          announce('Look renamed.')
+        }} />)}>Rename look</Button>
+      <Button type="button" icon="trash" variant="danger" disabled={applying} onClick={() => useUI.getState().openSheet(dismiss =>
+        <DeleteLookSheet name={entry.name} close={dismiss} onDelete={async () => {
+          await writeSavedLooks(avatar => editStudioSavedLook(avatar, id))
+          announce('Look deleted.')
+          dismiss()
+          close()
+          focusSaveLook()
+        }} />)}>Delete look</Button>
+    </div>
+  </>
 }
 
 function downloadJson(data, name) {
@@ -144,11 +213,28 @@ function downloadJson(data, name) {
 export function StudioLocker() {
   const nav = useNavigate()
   const { avatar, form, profile, profiles, completions, identity, program } = useStudioProfile()
-  const file = useRef(null), historyFile = useRef(null), lookFile = useRef(null)
+  const file = useRef(null), historyFile = useRef(null), lookFile = useRef(null), looksSection = useRef(null)
   const lookRequest = useRef(0)
   const [message, setMessage] = useState('')
   const [lookMessage, setLookMessage] = useState('')
+  useEffect(() => () => { lookRequest.current += 1 }, [])
   const matchAppAccent = avatar.matchAppAccent !== false
+  const savedLooks = readStudioSavedLooks(avatar)
+  const openSaveLook = () => useUI.getState().openSheet(close =>
+    <NameSheet initial="" title="Save current look" fieldLabel="Look name" maxLength={MAX_LOOK_NAME} close={close} onSave={async name => {
+      await writeSavedLooks(avatar => addStudioSavedLook(avatar, name, makeStudioLook(identity, matchAppAccent)))
+      setLookMessage('Look saved.')
+    }} />)
+  const applyLook = presetFor => withStudioWallet(currentAvatar => {
+    const preset = presetFor(currentAvatar)
+    if (preset === null) return
+    const current = studioAppearance(studioProfile(), currentAvatar, program)
+    const { appearance, locked } = prepareStudioLook(preset, { avatar: currentAvatar, identity: current.identity, program })
+    applyStudioAppearance(appearance)
+    setLookMessage(locked.length ? `Look applied. Still locked: ${locked.join(', ')}.` : 'Look applied.')
+  })
+  const focusSaveLook = () => requestAnimationFrame(() =>
+    looksSection.current?.querySelector('button.studio-save-look')?.focus({ preventScroll: true }))
   const save = action => {
     try { action(); setMessage('') }
     catch (error) { setMessage(error.message || 'The browser could not save this change.') }
@@ -172,10 +258,9 @@ export function StudioLocker() {
       const text = await selected.text()
       if (request !== lookRequest.current) return
       if (studioProfile().id !== profile.id) throw new Error('The active profile changed. Choose the look file again.')
-      const currentAvatar = studioAvatar()
-      const { appearance, locked } = prepareStudioLook(JSON.parse(text), { avatar: currentAvatar, identity, program })
-      applyStudioAppearance(appearance)
-      setLookMessage(locked.length ? `Look applied. Still locked: ${locked.join(', ')}.` : 'Look applied.')
+      const preset = JSON.parse(text)
+      if (preset === null) throw new Error('Choose a BodyBeast look file.')
+      await applyLook(() => request === lookRequest.current ? preset : null)
     } catch (error) {
       if (request === lookRequest.current) setLookMessage(error instanceof SyntaxError ? 'Choose a BodyBeast look file.' : error.message)
     }
@@ -251,13 +336,23 @@ export function StudioLocker() {
         onClick={() => useUI.getState().openSheet(close => <AccessoryPicker slot={slot} close={close} />)} />)}
       <Row icon="trophy" iconTint="var(--orange)" title="Workouts completed" value={completions} />
     </Section>
-    <Section title="Looks" footer={lookMessage ? <span role="status">{lookMessage}</span> : null}>
-      <Row icon="folder" title="Import look" subtitle="Apply a BodyBeast appearance file." onClick={() => lookFile.current.click()} />
-      <Row icon="download" title="Export look" subtitle="Share your character, outfit, colors, and gear." onClick={() => save(() => downloadJson({
-        format: 'bodybeast.look', version: 1, ...identity, matchAppAccent,
-      }, `${form.name} - BodyBeast look.json`))} />
-      <input ref={lookFile} type="file" aria-label="BodyBeast look file" accept=".json,application/json" onChange={loadLook} hidden />
-    </Section>
+    <div ref={looksSection}>
+      <Section title="Saved looks">
+        <Row className="studio-save-look" icon="plusCircle" title="Save current look"
+          subtitle={savedLooks.length === MAX_SAVED_LOOKS ? 'Remove a look to make room.' : `${savedLooks.length} of ${MAX_SAVED_LOOKS} saved`}
+          onClick={savedLooks.length < MAX_SAVED_LOOKS ? openSaveLook : undefined} />
+        {savedLooks.map(({ id, name, look }) =>
+          <Row key={id} className="studio-saved-look" icon="sparkles" title={name}
+            subtitle={`${forms.find(form => form.id === look.form).name} · ${look.outfit}`} accessory="chevron"
+            onClick={() => useUI.getState().openSheet(close =>
+              <SavedLookSheet id={id} close={close} applyLook={applyLook} announce={setLookMessage} focusSaveLook={focusSaveLook} />)} />)}
+        <Row icon="folder" title="Import look" subtitle="Apply a BodyBeast appearance file." onClick={() => lookFile.current.click()} />
+        <Row icon="download" title="Export look" subtitle="Share your character, outfit, colors, and gear." onClick={() => save(() =>
+          downloadJson(makeStudioLook(identity, matchAppAccent), `${form.name} - BodyBeast look.json`))} />
+        <input ref={lookFile} type="file" aria-label="BodyBeast look file" accept=".json,application/json" onChange={loadLook} hidden />
+      </Section>
+      <p role="status" className="small studio-look-status">{lookMessage}</p>
+    </div>
     <Section title="Profiles and data" footer={message ? <span role="status">{message}</span> : null}>
       <SelectRow icon="personCircle" title="Local profile" value={profile.id} onChange={id => save(() => { useStore.getState().assertStudioProfileSaved(); selectStudioProfile(id) })}
         options={profiles.map(p => ({ value: p.id, label: p.name }))} />

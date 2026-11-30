@@ -108,6 +108,23 @@ describe('the worker keeps the on-demand code too', () => {
     expect([...archive]).toEqual([[base + 'legacy/', 'archived document']])
   })
 
+  it('keeps the previous Studio assets for a tab still finishing a workout', async () => {
+    const worker = stampSw(source, { stamp: 'test' }).replace("'__STUDIO_ASSETS__'", JSON.stringify(JSON.stringify(['./studio/program.json'])))
+      .replace('opengym-rt-', 'training-studio-gym-')
+    const { listeners, caches } = loadWorker(worker, async u => ok(u === './' ? shell : ''))
+    caches.set('training-studio-gym-older', new Map())
+    caches.set('training-studio-gym-previous', new Map())
+    caches.set('training-studio-legacy-shell-archive', new Map())
+    const fire = type => new Promise(resolve => listeners[type]({ waitUntil: resolve }))
+    await fire('install')
+    await fire('activate')
+    expect([...caches.keys()]).toEqual([
+      'training-studio-gym-previous',
+      'training-studio-legacy-shell-archive',
+      'training-studio-gym-test',
+    ])
+  })
+
   it('the build lists code and styles, not the language packs (but the English steps)', () => {
     const chunk = (...moduleIds) => ({ type: 'chunk', moduleIds })
     const bundle = {

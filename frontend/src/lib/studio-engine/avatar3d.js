@@ -24,7 +24,22 @@ const gearMaterials = {
   copperEdge: finish('#df7958', .82), ember: finish('#ffae55', .42, 1),
   slate: finish('#394754', .48), fog: finish('#c2c8c4', .47),
   receiver: finish('#6ce3ff', .4, 1), silver: finish('#b9c4cf', .78),
+  flightBlue: finish('#496b86', .68), iceCloth: finish('#91bace', .13),
+  glacier: finish('#d9f5ff', .34, .63), wood: finish('#71533d', .22),
+  canopy: finish('#4f7751', .34), moss: finish('#88ae66', .24),
+  brass: finish('#c48e46', .76), sun: finish('#ffd47b', .48, .83),
+  ocean: finish('#214c5e', .72), lagoon: finish('#59dacf', .48, .93),
+  veil: finish('#4b3b63', .47), violetEdge: finish('#ac87cf', .58),
+  rubber: finish('#4b5057', .15), utility: finish('#a08970', .26),
+  canvas: finish('#9e654e', .13), stitching: finish('#f0ccaa', .12),
 }
+const headFit = {
+  explorer:[.173,.171],warden:[.146,.148],paladin:[.158,.157],
+  tidal:[.183,.207],revenant:[.189,.178],
+}
+// Explorer already has a molded tank. The other rigs hold these compact packs
+// closer to the spine, over the backplate or cloak rather than over the tank depth.
+const backSetback = { explorer:0,warden:.071,paladin:.082,tidal:.083,revenant:.078 }
 const add=(a,b)=>a.map((v,i)=>v+b[i]);
 const sub=(a,b)=>a.map((v,i)=>v-b[i]);
 const mul=(a,k)=>a.map(v=>v*k);
@@ -57,7 +72,8 @@ function makeModel(opts){
   const form=forms.find(item=>item.id===opts.form)||forms[0];
   const explorer=form.id==='explorer',warden=form.id==='warden';
   const accent=opts.accent||form.accent;
-  const gear=opts.gear||{wrists:opts.wraps?'Gold wrist wraps':'None',shoulders:opts.accessory};
+  const equipped=opts.gear||{wrists:opts.wraps?'Gold wrist wraps':'None',shoulders:opts.accessory};
+  const gear=opts.gearOnly ? {[opts.gearOnly]:equipped[opts.gearOnly]} : equipped;
   const unit=Number(opts.size)||1;
   const {hip,shoulder,head,arms,legs}=pose;
   const shoulders=norm(sub(arms[1].shoulder,arms[0].shoulder));
@@ -96,6 +112,15 @@ function makeModel(opts){
     rings(a,basisY(sub(b,a),shoulders),profile.map(([t,rx,rz])=>[length*t,rx,rz]),8,color,0,Math.PI/8,capped);
   }
   function plate(coords,color,glow=0){for(let i=1;i<coords.length-1;i++)tri(coords[0],coords[i],coords[i+1],color,glow)}
+  function raisedPlate(project, outline, depth, face, edge) {
+    const outer = outline.map(vertex => project(...vertex))
+    const inner = outline.map(([x,y,z]) => project(x,y,z+depth))
+    plate(outer,face)
+    for (let i=0;i<outer.length;i++) {
+      const j = (i+1)%outer.length
+      plate([outer[i],outer[j],inner[j],inner[i]],edge)
+    }
+  }
   function leaf(a,b,width,col,ref=torso.z){
     const line=sub(b,a),middle=mix(a,b,.43);
     let side=norm(cross(line,ref));if(Math.hypot(...side)<.1)side=torso.x;
@@ -140,6 +165,34 @@ function makeModel(opts){
       tri(ridge,left,bottom,m.fernTip)
       tri(top,ridge,right,m.bracer)
       tri(ridge,bottom,right,m.fern)
+    }
+    if (gear.wrists === 'Glacier wraps') {
+      shell(e,w,[[.59,.068,.068],[.65,.073,.072],[.87,.065,.067],[.93,.056,.057]],m.iceCloth,false)
+      const frame = basisY(sub(w,e),shoulders)
+      const wrap = (x,t,z) => point(mix(e,w,t),frame,s*x,0,-z)
+      raisedPlate(wrap,[[-.047,.63,.061],[.035,.68,.074],[.056,.81,.063],[-.034,.776,.065]],-.012,m.fog,m.flightBlue)
+      for (const stagger of [0,.038,.076]) {
+        tube(wrap(-.034,.665+stagger,.071),wrap(.042,.731+stagger,.075),.003,.003,m.glacier,5)
+      }
+    }
+    if (gear.wrists === 'Eclipse clasps') {
+      shell(e,w,[[.68,.074,.072],[.73,.077,.078],[.88,.064,.065],[.92,.061,.061]],m.iron,false)
+      const frame = basisY(sub(w,e),shoulders)
+      const buckle = (x,t,z) => point(mix(e,w,t),frame,s*x,0,-z)
+      raisedPlate(buckle,[[-.051,.71,.063],[.021,.67,.075],[.068,.75,.071],[.039,.89,.087],[-.041,.88,.081]],-.024,m.veil,m.violetEdge)
+      gem(buckle(.014,.78,.106),.030,.031,.011,m.amethyst,frame)
+      tube(buckle(-.039,.76,.087),buckle(-.037,.84,.092),.004,.004,m.silver,5)
+    }
+    if (gear.wrists === 'Tempo wraps') {
+      shell(e,w,[[.56,.072,.073],[.63,.077,.077],[.88,.064,.066],[.94,.060,.059]],m.canvas,false)
+      shell(e,w,[[.59,.074,.075],[.62,.078,.078]],m.stitching,false)
+      shell(e,w,[[.875,.066,.067],[.90,.066,.066]],m.stitching,false)
+      const frame = basisY(sub(w,e),shoulders)
+      const strap = (x,t,z) => point(mix(e,w,t),frame,s*x,0,-z)
+      raisedPlate(strap,[[-.052,.68,.068],[.049,.68,.068],[.046,.82,.068],[-.051,.82,.069]],-.020,m.rubber,m.iron)
+      for (const x of [-.026,0,.026]) {
+        tube(strap(x,.712,.075),strap(x,.786,.074),.004,.004,m.stitching,5)
+      }
     }
     currentSlot = slotIndex.shoulders
     if(gear.shoulders==='Field shields'){
@@ -190,6 +243,33 @@ function makeModel(opts){
         makeFin([.05,.005,-.065],[.12,.124,-.14],.045,.043);
       }
     }
+    if (gear.shoulders === 'Flight shells') {
+      const frame = basisY(sub(sh,e),shoulders)
+      const casing = (x,y,z) => point(sh,frame,s*x,y,z)
+      rings(casing(.012,-.005,0),frame,[[-.13,.083,.086],[-.08,.129,.116],[.025,.138,.118],[.045,.101,.094]],8,m.flightBlue)
+      raisedPlate(casing,[[.047,.04,.102],[.126,.029,.082],[.146,-.035,.087],[.101,-.113,.105],[.029,-.094,.12]],-.035,m.fog,m.slate)
+      raisedPlate(casing,[[.048,.021,.116],[.106,.010,.103],[.128,-.021,.106],[.069,-.037,.123]],-.008,m.glacier,m.flightBlue)
+    }
+    if (gear.shoulders === 'Veil guards') {
+      const frame = basisY(sub(sh,e),shoulders)
+      const tile = (x,y,z) => point(sh,frame,s*x,y,z)
+      rings(tile(.027,-.013,0),frame,[[-.151,.08,.067],[-.104,.122,.104],[-.029,.134,.112],[.039,.114,.095],[.059,.066,.067]],8,m.veil)
+      for (const shift of [0,.041]) {
+        raisedPlate(tile,[[.027,.026-shift,.105],[.118,.016-shift,.108],
+          [.145,-.017-shift,.107],[.105,-.079-shift,.132],[.045,-.059-shift,.139]],-.031,m.visorFrame,m.violetEdge)
+      }
+      gem(tile(.101,-.026,.145),.020,.030,.012,m.amethyst,frame)
+    }
+    if (gear.shoulders === 'Spotter pads') {
+      const frame = basisY(sub(sh,e),shoulders)
+      const pad = (x,y,z) => point(sh,frame,s*x,y,z)
+      rings(pad(.013,-.01,0),frame,[[-.12,.081,.087],[-.08,.115,.117],[.02,.126,.119],[.05,.095,.098]],8,m.rubber)
+      raisedPlate(pad,[[-.024,.026,.104],[.073,.035,.109],[.104,.007,.115],
+        [.093,-.083,.114],[.056,-.112,.101],[-.027,-.091,.113]],-.037,m.utility,m.rubber)
+      for (const y of [-.076,-.038,.001]) {
+        tube(pad(-.014,y,.124),pad(.084,y,.124),.008,.008,m.rubber,6)
+      }
+    }
     currentSlot = 0
   }
   function addHeadAndBackGear(){
@@ -206,10 +286,7 @@ function makeModel(opts){
     }
     if (gear.head === 'Rift visor') {
       // The wrap follows each helmet's temple width and clears the native eye sockets.
-      const [width,depth] = {
-        explorer:[.173,.171],warden:[.146,.148],paladin:[.158,.157],
-        tidal:[.183,.207],revenant:[.189,.178],
-      }[form.id]
+      const [width,depth] = headFit[form.id]
       // Each station carries the top and bottom of a continuous, folded lens.
       const stations = [[0,.052,-.015,.020],[.36,.068,-.037,.014],
         [.73,.092,-.008,-.005],[1,.084,.032,-.080]]
@@ -232,7 +309,54 @@ function makeModel(opts){
         tube(hat(s*(width+.001),.074,-.011),hat(s*(width-.026),.042,-.067),.012,.006,m.visorFrame)
       }
     }
+    if (gear.head === 'Fern circlet') {
+      const [width,depth] = headFit[form.id]
+      const rim = (angle,y) => hat(width*Math.sin(angle),y,depth*Math.cos(angle))
+      for (const s of [-1,1]) {
+        for (let i=0;i<5;i++) {
+          const angle = i*.32
+          const root = rim(s*angle,.096+.007*i)
+          const next = rim(s*(angle+.32),.103+.007*i)
+          tube(root,next,.012,.012,m.bronze,6)
+          if (i<4) {
+            leaf(root,rim(s*(angle+.29),.16+.012*i),.025,i%2 ? m.canopy : m.moss)
+            tube(root,rim(s*(angle+.21),.147+.010*i),.003,.002,m.fern,5)
+          }
+        }
+        gem(rim(s*.43,.107),.016,.020,.012,m.fern)
+      }
+      gem(hat(0,.107,depth+.013),.028,.037,.017,m.fernTip)
+    }
+    if (gear.head === 'Suncrest') {
+      const [width,depth] = headFit[form.id]
+      const goldEdge = depth+.025
+      const mount = [[-width*.91,.094,depth-.067],[-width*.59,.134,depth-.027],
+        [0,.174,goldEdge],[width*.59,.134,depth-.027],[width*.91,.094,depth-.067]]
+      for (let i=1;i<mount.length;i++) tube(hat(...mount[i-1]),hat(...mount[i]),.018,.018,m.brass,7)
+      for (const i of [-3,-2,-1,0,1,2,3]) {
+        const x = i*.034, height = .213-Math.abs(i)*.014
+        const base = hat(x,height-.048,goldEdge-Math.abs(i)*.012)
+        const tip = hat(x*1.45,height+.087-Math.abs(i)*.012,goldEdge-Math.abs(i)*.016)
+        leaf(base,tip,i===0 ? .025 : .017,i%2 ? m.brass : m.sun)
+      }
+      gem(hat(0,.173,goldEdge+.016),.031,.034,.016,m.ember)
+    }
+    if (gear.head === 'Abyss lens') {
+      const [width,depth] = headFit[form.id]
+      const axis = { x:torso.x,y:torso.z,z:mul(torso.y,-1) }
+      const center = hat(0,.032,depth-.005)
+      for (const s of [-1,1]) {
+        raisedPlate(hat,[[s*.036,.069,depth+.012],[s*width*.84,.075,depth-.024],
+          [s*width,.034,depth-.057],[s*width*.68,-.024,depth-.013],[s*.035,-.019,depth+.014]],-.018,m.ocean,m.slate)
+        tube(hat(s*.075,.046,depth+.029),hat(s*width*.84,.047,depth-.025),.005,.004,m.lagoon,6)
+      }
+      rings(center,axis,[[0,.067,.065],[.024,.073,.071],[.046,.059,.059]],10,m.ocean)
+      rings(center,axis,[[.043,.059,.059],[.051,.050,.050]],10,m.lagoon)
+      gem(hat(0,.032,depth+.056),.041,.041,.012,m.glass,torso,.5)
+      gem(hat(-.014,.049,depth+.067),.012,.012,.005,m.glacier)
+    }
     currentSlot = slotIndex.back
+    const back = (x,y,z) => at(x,y,z+backSetback[form.id])
     // Back gear is shallow enough to follow floor and bench poses.
     if(gear.back==='Signal pack'){
       rings(at(0,-.14,-.252),torso,[[-.148,.085,.032],[-.117,.122,.052],[.116,.122,.052],[.147,.085,.033]],8,m.slate)
@@ -265,6 +389,44 @@ function makeModel(opts){
         leaf(root, tip, .074, m.silver, mul(torso.z,-1))
         leaf(at(side*.08,-.033,-.28), at(side*.198,-.257,-.281), .029, finish('#917bd5',.44,.65), mul(torso.z,-1))
       }
+    }
+    if (gear.back === 'Barkplate') {
+      const bark = [[0,.013,-.254],[.135,-.043,-.264],[.149,-.137,-.264],
+        [.081,-.267,-.279],[0,-.31,-.279],[-.081,-.267,-.279],[-.149,-.137,-.264],[-.135,-.043,-.264]]
+      raisedPlate(back,bark,.054,m.wood,m.bracer)
+      for (const s of [-1,1]) {
+        leaf(back(s*.009,-.109,-.278),back(s*.122,-.075,-.273),.056,m.canopy,mul(torso.z,-1))
+        leaf(back(s*.016,-.21,-.284),back(s*.105,-.163,-.275),.047,m.moss,mul(torso.z,-1))
+        tube(back(s*.02,-.047,-.276),back(s*.012,-.258,-.29),.006,.004,m.bronze,5)
+      }
+      gem(back(0,-.146,-.30),.028,.063,.013,m.fern)
+    }
+    if (gear.back === 'Solar collar') {
+      const axis = { x:torso.x,y:mul(torso.z,-1),z:torso.y }
+      const center = back(0,-.098,-.231)
+      rings(center,axis,[[0,.106,.099],[.030,.105,.099],[.048,.091,.086]],12,m.brass)
+      rings(center,axis,[[.047,.084,.080],[.055,.070,.066]],12,m.rubber)
+      for (let i=0;i<10;i++) {
+        const angle = i*Math.PI/5
+        const start = back(.065*Math.sin(angle),-.098+.065*Math.cos(angle),-.295)
+        const end = back(.094*Math.sin(angle),-.098+.094*Math.cos(angle),-.283)
+        leaf(start,end,.012,m.sun,mul(torso.z,-1))
+      }
+      gem(back(0,-.098,-.304),.041,.041,.013,m.ember)
+    }
+    if (gear.back === 'Training pack') {
+      const top = [[-.068,-.025,-.277],[.068,-.025,-.277],[.093,-.058,-.29],
+        [.093,-.25,-.296],[.058,-.291,-.285],[-.058,-.291,-.285],[-.093,-.25,-.296],[-.093,-.058,-.29]]
+      raisedPlate(back,top,.066,m.rubber,m.utility)
+      raisedPlate(back,[[-.065,-.122,-.304],[.065,-.122,-.304],[.072,-.236,-.306],
+        [.051,-.256,-.304],[-.051,-.256,-.304],[-.072,-.236,-.306]],.018,m.canvas,m.utility)
+      for (const s of [-1,1]) {
+        tube(back(s*.048,-.053,-.289),back(s*.058,-.256,-.314),.012,.009,m.slate,6)
+        gem(back(s*.052,-.122,-.313),.015,.020,.009,m.bronze)
+      }
+      tube(back(-.04,-.026,-.27),back(-.03,.003,-.27),.011,.011,m.rubber,6)
+      tube(back(-.03,.003,-.27),back(.03,.003,-.27),.011,.011,m.rubber,6)
+      tube(back(.03,.003,-.27),back(.04,-.026,-.27),.011,.011,m.rubber,6)
     }
     currentSlot = 0
   }
@@ -504,13 +666,14 @@ function arrangeGearPreview(vertices,slot){
 
 // Gear inlays and the faces underneath often overlap on screen. A depth buffer
 // keeps the same surfaces visible in gallery thumbnails and on WebGL canvases.
-function drawSoftware(state,w,h,center,scale,right,up,front,halfVector,focusSlot,highlight) {
+const thumbnailBuffer = {}
+function drawSoftware(state,w,h,center,scale,right,up,front,halfVector,focusSlot,highlight,workspace) {
   const {data,ctx} = state
-  if (state.image?.width !== w || state.image.height !== h) {
-    state.image = ctx.createImageData(w,h)
-    state.depth = new Float32Array(w*h)
+  if (workspace.image?.width !== w || workspace.image.height !== h) {
+    workspace.image = ctx.createImageData(w,h)
+    workspace.depth = new Float32Array(w*h)
   }
-  const pixels = state.image.data, depth = state.depth
+  const pixels = workspace.image.data, depth = workspace.depth
   pixels.fill(0)
   depth.fill(-Infinity)
   const project = (i,axis) => (data[i]-center[0])*axis[0]+(data[i+1]-center[1])*axis[1]+(data[i+2]-center[2])*axis[2]
@@ -550,7 +713,7 @@ function drawSoftware(state,w,h,center,scale,right,up,front,halfVector,focusSlot
       }
     }
   }
-  ctx.putImageData(state.image,0,0)
+  ctx.putImageData(workspace.image,0,0)
 }
 
 function render(canvas,opts={}){
@@ -581,7 +744,8 @@ function render(canvas,opts={}){
     const center=cam.target||[0,.99,0];
     const view=[w,h,...center,half,yaw,pitch,focusSlot,highlight].join('/');
     if(state.softwareView!==view){
-      drawSoftware(state,w,h,center,h/(2*half),[cy,0,-sy],[-sy*sp,cp,-cy*sp],front,halfVector,focusSlot,highlight);
+      const workspace = opts.thumbnail ? thumbnailBuffer : state;
+      drawSoftware(state,w,h,center,h/(2*half),[cy,0,-sy],[-sy*sp,cp,-cy*sp],front,halfVector,focusSlot,highlight,workspace);
       state.softwareView=view;
     }
     return true

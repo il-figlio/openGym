@@ -80,6 +80,19 @@ it('migrates valid legacy workouts, custom templates and calendar per profile on
   expect(JSON.parse(localStorage.getItem(legacyWorkouts + '@second')).active.id).toBe('old-session')
 })
 
+it('preserves new gear through a pre-v1 tab crediting a workout on the same profile', async () => {
+  const { studio } = await openTab('original')
+  studio.updateStudioAvatar({ rewards: { points: 50, owned: ['rift-visor', 'tempo-wraps'] } })
+  // Pre-v1 recognizes Rift visor, filters out Tempo wraps, and merges its wallet into the avatar.
+  const avatar = studio.studioAvatar()
+  put(studio.studioAvatarKey(), { ...avatar, rewards: { points: 70, owned: ['rift-visor'] } })
+  await studio.setStudioGear('wrists', 'Tempo wraps')
+  expect(studio.studioAvatar().gear.wrists).toBe('Tempo wraps')
+  await studio.creditStudioWorkout('finished-after-upgrade', 'Build', '2026-11-30')
+  expect(studio.studioAvatar().rewards.owned).toEqual(['rift-visor', 'tempo-wraps'])
+  expect(studio.studioAvatar().rewards.points).toBe(90)
+})
+
 it('drops unreadable cycle metadata at boot or restore while retaining calendar overrides', async () => {
   put('gym_state_v1', { routines: [], workouts: [], dayPlan: { '2099-05-28': 'rest' }, studioCycle: {} })
   const tab = await openTab('original')

@@ -2,8 +2,8 @@
    fresh network-first, media (img/gif) cache-first in a cache of its own. A home-screen app
    reopened without a network comes back from here with the same bundle it last ran; the state
    itself lives in localStorage. `CACHE` carries the build hash (vite.config.js rewrites it), so
-   every deploy is a new worker with its own cache and the previous build's files are dropped on
-   activate; the media cache (`MEDIA`) is kept across builds. */
+   every deploy is a new worker with its own cache. Studio retains one prior app cache for tabs
+   that are still running that build. The media cache (`MEDIA`) is kept across builds. */
 const CACHE = 'opengym-rt-__BUILD__'
 const STUDIO_ASSETS = '__STUDIO_ASSETS__'
 const studioFiles = (() => { try { return JSON.parse(STUDIO_ASSETS) } catch { return [] } })()
@@ -131,8 +131,12 @@ self.addEventListener('activate', e => {
     if (hasShell) {
       // DEVICE_CACHE holds this browser's device id (the push re-register below needs it): not a
       // build, so an update never sweeps it.
-      const old = (await caches.keys()).filter(k => k !== CACHE && (studioFiles.length
-        ? k.startsWith('training-studio-gym-') : k !== MEDIA && k !== DEVICE_CACHE))
+      const names = await caches.keys()
+      const studioBuilds = names.filter(k => k !== CACHE && k.startsWith('training-studio-gym-'))
+      // A tab still running the last Studio build can lazy-load its hashed code while it
+      // finishes a workout. Navigations use only the new Studio shell.
+      const old = studioFiles.length ? studioBuilds.slice(0, -1)
+        : names.filter(k => k !== CACHE && k !== MEDIA && k !== DEVICE_CACHE)
       // A build from before MEDIA existed kept its media in its own cache: move it across first,
       // so the first update to this worker does not cost what the device already had offline.
       await Promise.all(old.map(k => adoptMedia(k).catch(() => {})))

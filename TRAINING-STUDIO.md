@@ -12,11 +12,13 @@ Open **Locker** from the character button on Home or from Settings → Personali
 
 **Import look** and **Export look** share a JSON preset for a character, accent, outfit, gear, and the theme preference. Looks use the built-in catalog, and importing a look leaves any gear you have yet to unlock locked.
 
-Open **Rewards** in the Locker to browse the gear collection. The catalog and the rotatable item reveal draw the same accessory mesh as the avatar, with the active outfit and accent. **On your avatar** frames the attachment and briefly highlights it. The first fully logged workout each day earns 20 points. Training on three distinct days in the same Monday-to-Sunday week earns another 30. Points can buy a chosen item or a 70-point accessory box. The box draws uniformly from unowned items and opens in a short procedural animation with a skip control and reduced-motion support. Direct redemption shows the price before purchase. Earlier gear unlocks carry over. [Accessory art and prompts](BODYBEAST-ART.md)
+Open **Rewards** in the Locker to browse 24 accessories. The five characters each have a complete four-piece collection, and Training has four additional pieces. All gear fits all five characters. Filter by slot, collection and ownership. The catalog and the rotatable item reveal draw the same accessory mesh as the avatar. **On your avatar** frames the attachment and briefly highlights it. [Accessory art and prompts](BODYBEAST-ART.md)
+
+The first fully logged workout each day earns 20 points. Training on three distinct days in the same Monday-to-Sunday week earns another 30. Redeem any unowned piece at its listed price. A 70-point accessory box draws uniformly from unowned items priced at 70 points or more. Its preview lists every possible draw before purchase. The procedural opening has a skip control and supports reduced motion. Earlier unlocks carry over.
 
 Choose a gear slot in the Locker to equip an owned piece or preview a locked one at its redemption price. Rewards can show the full catalog, owned gear, or pieces you can redeem with your balance. Rotate the preview with a swipe, arrow keys, or the on-screen controls. Reset the angle to return to the item’s featured view.
 
-**Restore character backup** accepts original Training Studio backups. **Import workout history** copies the logged sets from those backups without adding duplicate workouts. The legacy app still holds its active session and calendar.
+Use **Save current look** to keep up to five named combinations of character, outfit, color and gear per local profile. Saved looks are included in **Export profile backup**. **Restore profile backup** brings a backup in as a new profile and accepts original Training Studio backups. **Import workout history** copies logged sets without adding duplicate workouts. An unfinished legacy workout is still available in the legacy app.
 
 ## Optional training cycles
 

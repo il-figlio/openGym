@@ -198,21 +198,29 @@ describe('a pull answered after another account signed in', () => {
   })
 
   it('a revision check for A answered under B starts no pull and confirms nothing', async () => {
-    asA()
-    const synced = useStore.getState().sync.lastSynced
-    window.dispatchEvent(new Event('online'))   // checkRev(true)
-    await flush()
-    const revA = call('GET', '/api/data/rev')
-    expect(revA).toBeTruthy()
-    const b = await switchToB()
-    await b.settle()
-    const lastSynced = useStore.getState().sync.lastSynced
-    expect(lastSynced).not.toBe(synced)
-    const from = calls.length
-    answer(revA, { rev: 9 })
-    await flush()
-    expect(calls.slice(from)).toEqual([])
-    expect(useStore.getState().sync.lastSynced).toBe(lastSynced)
+    let now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      asA()
+      const synced = useStore.getState().sync.lastSynced
+      window.dispatchEvent(new Event('online'))   // checkRev(true)
+      await flush()
+      const revA = call('GET', '/api/data/rev')
+      expect(revA).toBeTruthy()
+      now += 1000
+      const b = await switchToB()
+      await b.settle()
+      const lastSynced = useStore.getState().sync.lastSynced
+      expect(lastSynced).not.toBe(synced)
+      const from = calls.length
+      now += 1000
+      answer(revA, { rev: 9 })
+      await flush()
+      expect(calls.slice(from)).toEqual([])
+      expect(useStore.getState().sync.lastSynced).toBe(lastSynced)
+    } finally {
+      clock.mockRestore()
+    }
   })
 })
 

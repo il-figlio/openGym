@@ -6,7 +6,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { lazyAssets, stampSw } from './scripts/sw-stamp.mjs'
 import { mobileViewport } from './src/lib/viewport-zoom.js'
-import { BODYBEAST, BODYBEAST_GOLD } from './src/lib/bodybeast-brand.js'
+import { BODYBEAST, BODYBEAST_GOLD, BODYBEAST_VERSION } from './src/lib/bodybeast-brand.js'
 
 const backend = process.env.API_TARGET || 'http://127.0.0.1:3000'
 // The API refuses a state-changing request that a browser sent from anywhere other than its own
@@ -109,17 +109,15 @@ const flavor = {
   }
 }
 
-// The version people are asked for in #install-help and on every bug report. Read from
-// package.json so it cannot drift from the release it was built in, and inlined at build
-// time so no runtime fetch is involved.
+// Inline the product version into the build so bug reports identify the running release.
 //
 // APP_BUILD, when the build sets it, is appended as "1.3.8+<build>". A packaged build carries a
 // version its package.json cannot know — every image built between two releases reports the same
 // number, so the one question a bug report turns on, "which build were you running?", had no
-// answer from inside the app. Unset (the ordinary case, and every upstream build) it changes
-// nothing: the string is exactly package.json's version.
+// answer from inside the app.
 const pkgVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
-const appVersion = process.env.APP_BUILD ? `${pkgVersion}+${process.env.APP_BUILD}` : pkgVersion
+const releaseVersion = process.env.VITE_STUDIO === '1' ? BODYBEAST_VERSION : pkgVersion
+const appVersion = process.env.APP_BUILD ? `${releaseVersion}+${process.env.APP_BUILD}` : releaseVersion
 
 export default defineConfig({
   // __SEASON_CLOCK__: the seasonal QA date hook (src/lib/season-clock.js), only in a build made

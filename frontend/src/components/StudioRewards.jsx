@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useUI } from '../store/useUI.js'
 import { todayISO } from '../lib/format.js'
@@ -16,6 +16,13 @@ import './studio-rewards.css'
 const points = amount => `${amount} pts`
 const gearViews = [{ value: 'item', label: 'Item' }, { value: 'avatar', label: 'On your avatar' }]
 const catalogViews = [{ value: 'all', label: 'All gear' }, { value: 'owned', label: 'Owned' }, { value: 'redeem', label: 'Can redeem' }]
+const allOptions = { value: '', label: 'All' }
+const slotOptions = [allOptions, ...Object.entries(STUDIO_SLOTS).map(([value, label]) => ({ value, label }))]
+const collectionOptions = [allOptions, ...forms.map(form => ({
+  value: form.id, label: form.name.split(' ').at(-1), name: form.name,
+})), { value: 'training', label: 'Training' }]
+const collectionOf = item => item.inspiredBy || 'training'
+const neutralGearColor = '#b9a489'
 const gearCameras = {
   head: { angle: .36, target: [0, 1.72, 0], halfHeight: .36 },
   shoulders: { angle: .36, target: [0, 1.43, 0], halfHeight: .52 },
@@ -27,32 +34,75 @@ const itemCameras = {
   'ion-bracers': { angle: .75, target: [.30, .99, .04], halfHeight: .32 },
   'signal-pack': { angle: Math.PI + .54, target: [0, 1.25, -.19], halfHeight: .39 },
   'ember-mantles': { angle: .46, target: [0, 1.42, .03], halfHeight: .50 },
+  'suncrest': { angle: .22, target: [0, 1.77, .12], halfHeight: .33 },
+  'abyss-lens': { angle: .30, target: [0, 1.66, .14], halfHeight: .28 },
+  'barkplate': { angle: Math.PI + .38, target: [0, 1.26, -.22], halfHeight: .43 },
+  'solar-collar': { angle: Math.PI + .38, target: [0, 1.32, -.20], halfHeight: .43 },
+  'training-pack': { angle: Math.PI + .38, target: [0, 1.26, -.22], halfHeight: .43 },
 }
 const gearCamera = item => itemCameras[item.id] || gearCameras[item.slot]
-const gearColor = item => characterPalettes[item.inspiredBy].color
+const gearColor = item => characterPalettes[item.inspiredBy]?.color || neutralGearColor
 
 function GearInspiration({ item }) {
   const form = forms.find(form => form.id === item.inspiredBy)
-  return <span className="studio-gear-family" style={{ '--gear-family-accent': gearColor(item) }}>{form.name}</span>
+  return <span className="studio-gear-family" style={{ '--gear-family-accent': gearColor(item) }}>{form?.name ?? 'Training gear'}</span>
 }
 
 function GearTier({ item }) {
-  const tier = item.price >= 90 ? 'Signature' : item.price > 0 ? 'Training' : 'Starter'
+  const tier = item.price >= 90 ? 'Signature' : item.price > 0 ? 'Core' : 'Starter'
   return <span className="studio-gear-tier" data-tier={tier.toLowerCase()}>{tier}</span>
+}
+
+const pendingThumbnails = new Map()
+let thumbnailObserver
+
+function watchThumbnail(canvas, enter) {
+  if (typeof IntersectionObserver !== 'function') {
+    enter()
+    return () => {}
+  }
+  thumbnailObserver ||= new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue
+      const draw = pendingThumbnails.get(target)
+      pendingThumbnails.delete(target)
+      thumbnailObserver.unobserve(target)
+      draw?.()
+    }
+  }, { rootMargin: '160px 0px' })
+  pendingThumbnails.set(canvas, enter)
+  thumbnailObserver.observe(canvas)
+  return () => {
+    pendingThumbnails.delete(canvas)
+    thumbnailObserver.unobserve(canvas)
+  }
 }
 
 function GearThumbnail({ identity: { form, accent, outfit }, item }) {
   const ref = useRef(null)
-  useLayoutEffect(() => {
+  useEffect(() => {
     const canvas = ref.current
+    let frame, observer
     const draw = () => {
-      if (canvas.clientWidth) render(canvas, { form, accent, outfit, gear: { [item.slot]: item.name }, gearOnly: item.slot,
-        angle: gearCamera(item).angle, software: true })
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (canvas.clientWidth) render(canvas, { form, accent, outfit, gear: { [item.slot]: item.name }, gearOnly: item.slot,
+          angle: gearCamera(item).angle, software: true, thumbnail: true })
+      })
     }
-    draw()
-    const observer = new ResizeObserver(draw)
-    observer.observe(canvas)
-    return () => observer.disconnect()
+    const stopWatching = watchThumbnail(canvas, () => {
+      if (typeof ResizeObserver === 'function') {
+        observer = new ResizeObserver(draw)
+        observer.observe(canvas)
+      } else window.addEventListener('resize', draw)
+      draw()
+    })
+    return () => {
+      stopWatching()
+      observer?.disconnect()
+      window.removeEventListener('resize', draw)
+      cancelAnimationFrame(frame)
+    }
   }, [form, accent, outfit, item])
   return <canvas className="studio-gear-art studio-gear-model" style={{ '--gear-light': gearColor(item) }} width="160" height="160" aria-hidden="true" ref={ref} />
 }
@@ -62,6 +112,7 @@ function GearPreview({ identity, item, form, onAvatar, animateIn, highlightRun }
   const controller = useRef(null)
   const options = useRef(null)
   const entryFrame = useRef(null)
+  const lastOnAvatar = useRef(onAvatar)
   const stopEntry = () => cancelAnimationFrame(entryFrame.current)
   const rotate = direction => {
     stopEntry()
@@ -72,7 +123,9 @@ function GearPreview({ identity, item, form, onAvatar, animateIn, highlightRun }
     options.current = { ...identity, camera: onAvatar ? gearCamera(item) : undefined, gearOnly: onAvatar ? undefined : item.slot,
       highlightSlot: onAvatar ? item.slot : undefined,
       gear: { ...(onAvatar ? identity.gear : {}), [item.slot]: item.name } }
-    controller.current?.redraw()
+    if (lastOnAvatar.current !== onAvatar) controller.current?.view(gearCamera(item).angle)
+    else controller.current?.redraw()
+    lastOnAvatar.current = onAvatar
   }, [identity, item, onAvatar])
   useEffect(() => {
     const view = bindTurntable(ref.current, () => options.current)
@@ -143,7 +196,7 @@ function RewardSheet({ close, kind, item }) {
   const opening = Boolean(pendingBoxItem)
   const owned = gear && ownsGear(rewards, gear)
   const wearing = gear && identity.gear[gear.slot] === gear.name
-  const remaining = boxPool(rewards).length
+  const eligible = kind === 'box' && !gear && !opening ? boxPool(rewards) : []
   const price = gear?.price ?? BOX_PRICE
   useEffect(() => {
     const dialog = heading.current?.closest('[role="dialog"]')
@@ -190,10 +243,17 @@ function RewardSheet({ close, kind, item }) {
       <GearTier item={gear} />
       <p className="small muted studio-gear-meta"><GearInspiration item={gear} /> <span>·</span> {STUDIO_SLOTS[gear.slot]} <span>·</span> {wearing ? 'Equipped' : revealed ? 'Added to Locker' : owned ? 'Owned' : points(price)}</p>
       <p className="studio-gear-description">{gear.description}</p>
-    </> : !opening && <p>One of {remaining} unowned accessories. Each has the same chance.</p>}
+    </> : !opening && (eligible.length ? <>
+      <p>One of {eligible.length} unowned accessories. Each has the same chance. Scroll to see all rewards and direct prices.</p>
+      <div className="studio-box-pool" role="region" aria-label="Possible box rewards" tabIndex={0} data-nodrag>
+        <ul>
+          {eligible.map(candidate => <li key={candidate.id}><span>{candidate.name}</span><small>{points(candidate.price)}</small></li>)}
+        </ul>
+      </div>
+    </> : <p>You've collected every accessory available from the box.</p>)}
     {message && <p role="status" className="small">{message}</p>}
     {opening && <Button variant="ghost" onClick={() => finishBoxReveal(true)}>Skip animation</Button>}
-    {!owned && !opening && <Button variant="primary" icon={kind === 'box' ? 'gift' : 'sparkles'} disabled={busy || rewards.points < price || (!gear && !remaining)}
+    {!owned && !opening && (gear || eligible.length > 0) && <Button variant="primary" icon={kind === 'box' ? 'gift' : 'sparkles'} disabled={busy || rewards.points < price}
       onClick={purchase}>
       {rewards.points < price ? `${price - rewards.points} more points needed` : kind === 'box' ? `Open for ${points(price)}` : `Redeem for ${points(price)}`}
     </Button>}
@@ -216,17 +276,48 @@ export function RewardShopEntry() {
   </Section>
 }
 
+function CatalogFilters({ label, options, value, onChange }) {
+  const id = useId()
+  return <div className="studio-filter-group" role="group" aria-labelledby={id}>
+    <span id={id} className="studio-filter-label">{label}</span>
+    <div className="studio-filter-chips">
+      {options.map(option => <button type="button" className="studio-filter-chip" key={option.value}
+        aria-pressed={option.value === value} aria-label={option.name} onClick={() => onChange(option.value)}>{option.label}</button>)}
+    </div>
+  </div>
+}
+
+function catalogEmptyText(view, scoped, unowned, rewards) {
+  if (!scoped.length) return 'No gear matches these filters.'
+  if (view === 'owned') return 'You haven’t collected gear in this selection yet.'
+  if (!unowned.length) return 'You’ve collected all gear in this selection.'
+  const nearest = unowned.reduce((cheapest, item) => item.price < cheapest.price ? item : cheapest)
+  return `${points(nearest.price - rewards.points)} more for ${nearest.name}.`
+}
+
 export default function StudioRewards() {
   const nav = useNavigate()
   const { rewards, identity } = useStudioProfile()
   const [catalogView, setCatalogView] = useState('all')
+  const [slot, setSlot] = useState('')
+  const [collection, setCollection] = useState('')
+  const catalogModes = useRef(null)
   const week = weekTrainingDays(rewards, todayISO())
-  const unowned = boxPool(rewards)
+  const boxRemaining = boxPool(rewards).length
   const owned = STUDIO_GEAR.filter(item => ownsGear(rewards, item))
-  const available = catalogView === 'redeem' ? unowned.filter(item => rewards.points >= item.price) : []
-  const catalog = catalogView === 'owned' ? owned : catalogView === 'redeem' ? available : STUDIO_GEAR
-  const nearest = catalog.length ? null : unowned.reduce((cheapest, item) => !cheapest || item.price < cheapest.price ? item : cheapest, null)
+  const scoped = STUDIO_GEAR.filter(item => (!slot || item.slot === slot) && (!collection || collectionOf(item) === collection))
+  const unowned = scoped.filter(item => !ownsGear(rewards, item))
+  const catalog = catalogView === 'owned' ? scoped.filter(item => ownsGear(rewards, item))
+    : catalogView === 'redeem' ? unowned.filter(item => rewards.points >= item.price) : scoped
   const boxGap = BOX_PRICE - rewards.points
+  const boxText = !boxRemaining ? owned.length === STUDIO_GEAR.length ? 'Collection complete.' : 'All box rewards collected.'
+    : boxGap > 0 ? `${points(boxGap)} to earn before you can open a box.` : 'One surprise accessory you don’t own yet.'
+  const resetFilters = () => {
+    setCatalogView('all')
+    setSlot('')
+    setCollection('')
+    catalogModes.current?.querySelector('button')?.focus({ preventScroll: true })
+  }
   return <div className="narrow studio-reward-shop" style={{ '--bodybeast-gold': BODYBEAST_GOLD }}>
     <div className="hdr"><div className="row studio-reward-heading">
       <button type="button" className="iconbtn" aria-label="Back to Locker" data-back="/locker" onClick={() => nav('/locker')}>
@@ -236,8 +327,8 @@ export default function StudioRewards() {
     <div className="card studio-box-card">
       <StudioBoxReveal accent={identity.accent} compact />
       <div><h3>Accessory box</h3>
-        <p className="small muted">{!unowned.length ? 'Collection complete' : boxGap > 0 ? `${points(boxGap)} to earn before you can open a box.` : 'One surprise accessory you don’t own yet.'}</p>
-        <Button size="sm" variant="tinted" icon="gift" disabled={!unowned.length}
+        <p className="small muted">{boxText}</p>
+        <Button size="sm" variant="tinted" icon="gift" disabled={!boxRemaining}
           onClick={() => useUI.getState().openSheet(close => <RewardSheet close={close} kind="box" />)}>
           View box · {points(BOX_PRICE)}
         </Button>
@@ -248,7 +339,15 @@ export default function StudioRewards() {
       <Row icon="calendar" iconTint="var(--orange)" title="Train 3 days in a week" subtitle={`${Math.min(week, WEEKLY_TARGET)} of ${WEEKLY_TARGET} training days · Monday to Sunday`} value={`+${WEEKLY_POINTS}`} />
     </Section>
     <Section title="Gear collection" footer={`${owned.length} of ${STUDIO_GEAR.length} collected. Gear fits all five characters.`}>
-      <div className="studio-catalog-filters"><Segmented value={catalogView} options={catalogViews} onChange={setCatalogView} of="Gear collection" /></div>
+      <div className="studio-catalog-filters">
+        <div ref={catalogModes}><Segmented value={catalogView} options={catalogViews} onChange={setCatalogView} of="Gear collection" /></div>
+        <CatalogFilters label="Slot" value={slot} options={slotOptions} onChange={setSlot} />
+        <CatalogFilters label="Collection" value={collection} options={collectionOptions} onChange={setCollection} />
+        <div className="studio-catalog-summary">
+          <span role={catalog.length ? 'status' : undefined}>{catalog.length} {catalog.length === 1 ? 'item' : 'items'}</span>
+          {(slot || collection || catalogView !== 'all') && <button type="button" className="studio-clear-filters" onClick={resetFilters}>Clear filters</button>}
+        </div>
+      </div>
       {catalog.length ? <div className="studio-reward-grid">
         {catalog.map(item => {
           const status = identity.gear[item.slot] === item.name ? 'Equipped' : ownsGear(rewards, item) ? 'Owned' : points(item.price)
@@ -257,7 +356,7 @@ export default function StudioRewards() {
             <span><strong>{item.name}</strong><GearInspiration item={item} /><small>{STUDIO_SLOTS[item.slot]} · {status}</small></span>
           </button>
         })}
-      </div> : <p className="studio-catalog-empty small muted" role="status">{nearest ? `${points(nearest.price - rewards.points)} more for ${nearest.name}.` : 'You’ve collected every accessory.'}</p>}
+      </div> : <p className="studio-catalog-empty small muted" role="status">{catalogEmptyText(catalogView, scoped, unowned, rewards)}</p>}
     </Section>
   </div>
 }
